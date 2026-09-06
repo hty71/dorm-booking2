@@ -134,9 +134,24 @@ def submit():
     times = data.get("times", [])
     note = data.get("note", "")
 
+    # 1. 基本完整性檢查
     if not area or not student_id or not name or not job or len(times) != 3:
         return jsonify({"status": "error", "message": "❌ 資料填寫不完整，請重新確認！"})
 
+    # 2. 💥 檢查 3 個時段是否在同一天（必須放在寫入資料庫前！）
+    dates = []
+    for t in times:
+        if not t:
+            continue
+        # 時段格式通常為 "7/5 14:00" 或 "2026/7/1 上午 7:00:00"，以空格切開取第 0 項即為日期
+        date_part = t.strip().split()[0]
+        dates.append(date_part)
+
+    # 如果有重複日期（去重後的數量小於 3），直接退回禁止寫入
+    if len(set(dates)) < 3:
+        return jsonify({"status": "error", "message": "❌ 規定：優先時段 1、2、3 必須分屬不同天，不可選擇同一天的時段！"})
+
+    # 3. 檢查都通過後，才連線資料庫寫入
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
