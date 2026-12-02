@@ -17,6 +17,24 @@ def get_db_connection():
     conn = psycopg2.connect(DATABASE_URL, sslmode="require")
     return conn
 
+def resolve_slot_datetime(time_str, ref_date=None):
+    """
+    將 'M/D HH:MM' 轉為帶年份的 datetime，避免跨年時 12 月與 1 月順序錯亂。
+    若基準時間在下半年（10~12 月）而時段在 1~6 月，自動視為隔年。
+    """
+    if ref_date is None:
+        ref_date = datetime.now()
+    try:
+        date_part, clock_part = time_str.strip().split(" ")
+        month, day = map(int, date_part.split("/"))
+        hour, minute = map(int, clock_part.split(":"))
+        year = ref_date.year
+        if ref_date.month >= 10 and month <= 6:
+            year += 1
+        return datetime(year, month, day, hour, minute)
+    except Exception:
+        return datetime.max
+
 def init_db():
     """初始化雲端資料庫與資料表結構"""
     conn = get_db_connection()
@@ -83,8 +101,9 @@ def index():
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    cursor.execute("SELECT time_str, max_limit, area FROM slots ORDER BY time_str ASC")
-    slots_data = cursor.fetchall()
+    cursor.execute("SELECT time_str, max_limit, area FROM slots")
+    raw_slots = cursor.fetchall()
+    slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
     
     cursor.execute("SELECT area, time1, time2, time3 FROM records")
     records = cursor.fetchall()
@@ -294,8 +313,9 @@ def admin_dashboard():
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=DictCursor)
     
-    cursor.execute("SELECT time_str, max_limit, area FROM slots ORDER BY time_str ASC")
-    slots_data = [list(row) for row in cursor.fetchall()]
+    cursor.execute("SELECT time_str, max_limit, area FROM slots")
+    raw_slots = [list(row) for row in cursor.fetchall()]
+    slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
     
     cursor.execute("""
         SELECT id, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') as status
