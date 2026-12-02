@@ -342,13 +342,20 @@
 </div>
 
 <script>
-    function updateStudentStatus(student_id, new_status) {
+    function updateStudentStatus(student_id, new_status, isRetry = false) {
         fetch("/admin/update_status", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ student_id: student_id, status: new_status })
         })
-        .then(res => res.json())
+        .then(async res => {
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                throw new Error(`伺服器回應異常（HTTP ${res.status}），請重新登入後台再試`);
+            }
+        })
         .then(data => {
             if (data.status === "success") {
                 window.location.reload();
@@ -356,7 +363,13 @@
                 alert("❌ 更新失敗：" + data.message);
             }
         })
-        .catch(err => alert("連線失敗，請檢查網路！"));
+        .catch(err => {
+            if (!isRetry) {
+                setTimeout(() => updateStudentStatus(student_id, new_status, true), 800);
+                return;
+            }
+            alert("❌ 狀態更新失敗：" + err.message);
+        });
     }
 
     function updateSlotLimit(time_str, input_id) {

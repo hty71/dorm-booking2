@@ -46,7 +46,7 @@
         .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: #999; }
         .query-result-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 15px; display: none; font-size: 14px; line-height: 1.8; }
 
-        /* 📱 手機版專屬微調 */
+        /* 手機版專屬微調 */
         @media (max-width: 600px) {
             body { padding: 10px; }
             .container { padding: 16px 14px; border-radius: 10px; }
@@ -195,6 +195,15 @@
 </div>
 
 <script>
+function resolveSlotDate(month, day, hour = 0, minute = 0) {
+    const now = new Date();
+    let year = now.getFullYear();
+    if ((now.getMonth() + 1) >= 10 && month <= 6) {
+        year += 1;
+    }
+    return new Date(year, month - 1, day, hour, minute);
+}
+
 function openQueryModal() {
     document.getElementById("queryModal").style.display = "flex";
     document.getElementById("queryResultBox").style.display = "none";
@@ -245,7 +254,8 @@ function doQueryBooking() {
             resultBox.innerHTML = `
                 <div style="border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                     <b>學生姓名：</b>${d.name} (${d.student_id})<br>
-                    <b>打掃區域：</b>${d.job}
+                    <b>打掃區域：</b>${d.job}<br>
+                    <b>檢查進度：</b>${d.check_status}
                 </div>
                 <div>
                     <b>第1次檢查：</b>${d.time1}<br>
@@ -390,7 +400,6 @@ function handleBedChange() {
 
 document.addEventListener("DOMContentLoaded", function() {
     const weekDays = ["(日)", "(一)", "(二)", "(三)", "(四)", "(五)", "(六)"];
-    const currentYear = new Date().getFullYear();
 
     document.querySelectorAll(".slot-card").forEach(card => {
         let rawStr = card.getAttribute("data-rawtime"); 
@@ -398,7 +407,7 @@ document.addEventListener("DOMContentLoaded", function() {
         let parts = rawStr.split(" ");
         let dateParts = parts[0].split("/"); 
         
-        let testDate = new Date(currentYear, parseInt(dateParts[0])-1, parseInt(dateParts[1]));
+        let testDate = resolveSlotDate(parseInt(dateParts[0], 10), parseInt(dateParts[1], 10));
         let fullDateText = `${parts[0]} ${weekDays[testDate.getDay()]}`; 
         
         card.querySelector(".js-time-display").innerText = `${parts[0]} ${weekDays[testDate.getDay()]} ${parts[1]}`;
@@ -496,12 +505,16 @@ document.getElementById("form").addEventListener("submit", function(e){
         return;
     }
 
-    const currentYear = new Date().getFullYear();
     let dateObjects = selectedTimes.map(timeStr => {
         let parts = timeStr.split(" ");
         let dateParts = parts[0].split("/");
         let timeParts = parts[1].split(":");
-        return new Date(currentYear, parseInt(dateParts[0])-1, parseInt(dateParts[1]), parseInt(timeParts[0]), parseInt(timeParts[1]));
+        return resolveSlotDate(
+            parseInt(dateParts[0], 10),
+            parseInt(dateParts[1], 10),
+            parseInt(timeParts[0], 10),
+            parseInt(timeParts[1], 10)
+        );
     });
 
     dateObjects.sort((a, b) => a - b);
