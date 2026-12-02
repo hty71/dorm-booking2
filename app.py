@@ -1,6 +1,5 @@
 import os
 import csv
-import io
 from io import StringIO
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, Response
 from datetime import datetime, timedelta
@@ -8,17 +7,19 @@ import psycopg2
 from psycopg2.extras import DictCursor
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "your_secret_key_here")
+app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(24)
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql://neondb_owner:npg_f4ysNWhJ9AHR@ep-patient-hat-aoqiwbl5.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
-)
-EXPORT_TOKEN = os.environ.get("EXPORT_TOKEN", "admin123")
+DATABASE_URL = os.environ.get("DATABASE_URL")
+ADMIN_MASTER_PASSWORD = os.environ.get("ADMIN_MASTER_PASSWORD")
+EXPORT_TOKEN = os.environ.get("EXPORT_TOKEN")
+
 
 def get_db_connection():
     """建立並回傳 PostgreSQL 資料庫連線"""
+    if not DATABASE_URL:
+        raise RuntimeError("尚未設定 DATABASE_URL 環境變數！")
     return psycopg2.connect(DATABASE_URL, sslmode="require")
+
 
 def resolve_slot_datetime(time_str, ref_date=None):
     """
@@ -38,6 +39,7 @@ def resolve_slot_datetime(time_str, ref_date=None):
     except Exception:
         return datetime.max
 
+
 def init_db():
     """初始化雲端資料庫與資料表結構"""
     conn = None
@@ -45,7 +47,7 @@ def init_db():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         # 1. 建立開放時段資料表
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS slots (
@@ -56,7 +58,7 @@ def init_db():
                 UNIQUE(time_str, area)
             )
         """)
-        
+
         # 2. 建立學生預約紀錄資料表
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS records (
@@ -100,9 +102,12 @@ def init_db():
         if conn:
             conn.close()
 
-init_db()
+
+if DATABASE_URL:
+    init_db()
 
 # ----------------- 🎯 前台學生預約路由 -----------------
+
 
 @app.route("/")
 def index():
@@ -112,14 +117,14 @@ def index():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         cursor.execute("SELECT time_str, max_limit, area FROM slots")
         raw_slots = cursor.fetchall()
         slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
-        
+
         cursor.execute("SELECT area, time1, time2, time3 FROM records")
         records = cursor.fetchall()
-        
+
         slot_counts = {}
         for r in records:
             area_val = r[0]
@@ -127,7 +132,7 @@ def index():
                 if t:
                     key = f"{area_val}_{t}"
                     slot_counts[key] = slot_counts.get(key, 0) + 1
-                    
+
         return render_template("index.html", slots_data=slots_data, slot_counts=slot_counts)
     finally:
         if cursor:
@@ -135,13 +140,14 @@ def index():
         if conn:
             conn.close()
 
+
 @app.route("/get_announcement")
 def get_announcement():
     """API: 取得特定樓層的離宿注意事項"""
     area = request.args.get("area", "").strip()
     if not area:
         return jsonify({"content": ""})
-        
+
     conn = None
     cursor = None
     try:
@@ -161,37 +167,38 @@ def get_announcement():
         if conn:
             conn.close()
 
+
 @app.route("/get_occupied_beds")
 def get_occupied_beds():
     """API: 取得已被預約的床位或打掃負責區域"""
     area = request.args.get("area", "").strip()
     room_no = request.args.get("room_no", "").strip()
-    
+
     if not area:
         return jsonify({"occupied": [], "occupied_jobs": []})
-        
+
     conn = None
     cursor = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         if room_no:
             cursor.execute("SELECT job FROM records WHERE area = %s AND student_id LIKE %s", (area, f"{room_no}%"))
             raw_jobs = [r[0] for r in cursor.fetchall()]
-            
+
             occupied_jobs = []
             for job_str in raw_jobs:
                 if job_str:
                     parts = [p.strip() for p in job_str.split("+")]
                     occupied_jobs.extend(parts)
-                    
+
             return jsonify({"occupied": [], "occupied_jobs": occupied_jobs})
         else:
             cursor.execute("SELECT student_id FROM records WHERE area = %s", (area,))
             occupied_beds = [r[0] for r in cursor.fetchall()]
             return jsonify({"occupied": occupied_beds, "occupied_jobs": []})
-            
+
     except Exception as e:
         return jsonify({"occupied": [], "occupied_jobs": [], "error": str(e)})
     finally:
@@ -199,6 +206,7 @@ def get_occupied_beds():
             cursor.close()
         if conn:
             conn.close()
+
 
 @app.route("/submit", methods=["POST"])
 def submit():
@@ -229,12 +237,12 @@ def submit():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         cursor.execute("""
             INSERT INTO records (student_id, name, job, time1, time2, time3, note, area, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '未檢查')
         """, (student_id, name, job, times[0], times[1], times[2], note, area))
-        
+
         conn.commit()
         return jsonify({"status": "success", "message": f"🎉 預約成功！\n同學 {name}（床位 {student_id}）已完成登記。"})
     except psycopg2.errors.UniqueViolation:
@@ -250,6 +258,7 @@ def submit():
             cursor.close()
         if conn:
             conn.close()
+
 
 @app.route("/query_booking", methods=["POST"])
 def query_booking():
@@ -297,7 +306,9 @@ def query_booking():
         if conn:
             conn.close()
 
+
 # ----------------- 👑 後台管理員路由 -----------------
+
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
@@ -305,17 +316,20 @@ def admin_login():
     if request.method == "POST":
         area = request.form.get("area", "").strip()
         password = request.form.get("password", "").strip()
-        
+
         floor_digits = "".join([char for char in area if char.isdigit()])
         expected_floor_password = floor_digits * 3 if floor_digits else ""
-        
-        if (password == "admin123") or (expected_floor_password and password == expected_floor_password):
+
+        is_master_valid = bool(ADMIN_MASTER_PASSWORD and password == ADMIN_MASTER_PASSWORD)
+        is_floor_valid = bool(expected_floor_password and password == expected_floor_password)
+
+        if is_master_valid or is_floor_valid:
             session["admin_logged_in"] = True
             session["admin_area"] = area
             return redirect(url_for("admin_dashboard"))
         else:
             return "<h3>❌ 密碼錯誤或分區不正確！請按上一頁重新輸入。</h3>"
-            
+
     return """
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -338,25 +352,26 @@ def admin_login():
         </div>
     """
 
+
 @app.route("/admin")
 @app.route("/admin/dashboard")
 def admin_dashboard():
     """管理員後台主面板"""
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-        
+
     current_admin_area = session.get("admin_area")
-    
+
     conn = None
     cursor = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor(cursor_factory=DictCursor)
-        
+
         cursor.execute("SELECT time_str, max_limit, area FROM slots")
         raw_slots = [list(row) for row in cursor.fetchall()]
         slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
-        
+
         cursor.execute("""
             SELECT id, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') as status
             FROM records 
@@ -364,7 +379,7 @@ def admin_dashboard():
             ORDER BY student_id ASC
         """, (current_admin_area,))
         records = cursor.fetchall()
-        
+
         cursor.execute("SELECT area, time1, time2, time3 FROM records")
         all_records_for_count = cursor.fetchall()
         slot_counts = {}
@@ -395,12 +410,12 @@ def admin_dashboard():
             for idx, t in enumerate([r["time1"], r["time2"], r["time3"]], start=1):
                 if t in schedule_data:
                     schedule_data[t].append({**student_info, "priority": idx})
-                    
+
         return render_template(
-            "admin.html", 
-            slots_data=slots_data, 
-            slot_counts=slot_counts, 
-            records=records, 
+            "admin.html",
+            slots_data=slots_data,
+            slot_counts=slot_counts,
+            records=records,
             announcement_content=announcement_content,
             schedule_data=schedule_data
         )
@@ -410,12 +425,13 @@ def admin_dashboard():
         if conn:
             conn.close()
 
+
 @app.route("/admin/update_status", methods=["POST"])
 def update_status():
     """後台功能：即時更新檢查狀態"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     student_id = (data.get("student_id") or "").strip()
     new_status = (data.get("status") or "").strip()
@@ -446,12 +462,13 @@ def update_status():
         if conn:
             conn.close()
 
+
 @app.route("/admin/update_announcement", methods=["POST"])
 def update_announcement():
     """後台功能：儲存/更新當前樓層的離宿注意事項"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     content = data.get("content", "").strip()
     current_admin_area = session.get("admin_area")
@@ -467,7 +484,7 @@ def update_announcement():
             ON CONFLICT (area) 
             DO UPDATE SET content = EXCLUDED.content
         """, (current_admin_area, content))
-        
+
         conn.commit()
         return jsonify({"status": "success", "message": "✅ 離宿注意事項已成功儲存！前台已即時套用。"})
     except Exception as e:
@@ -480,12 +497,13 @@ def update_announcement():
         if conn:
             conn.close()
 
+
 @app.route("/admin/export/redirect")
 def admin_export_redirect():
     """【功能】一鍵跳轉到樓長專屬的 Google 試算表"""
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-        
+
     current_admin_area = session.get("admin_area")
     sheets_urls = {
         "國際3樓": "https://docs.google.com/spreadsheets/d/1f4Av2caVDeo7wcC5RFooKhoe5OzLSD0PV3YTerKaQpg/edit?usp=sharing",
@@ -497,11 +515,12 @@ def admin_export_redirect():
     target_url = sheets_urls.get(current_admin_area, "https://docs.google.com/spreadsheets")
     return redirect(target_url)
 
+
 @app.route("/admin/export/csv")
 def export_csv():
     """【隱藏 API 接口】供 Google 試算表自動調用更新資料"""
     token = request.args.get("token", "")
-    if token != EXPORT_TOKEN:
+    if not EXPORT_TOKEN or token != EXPORT_TOKEN:
         return "<h3>❌ 驗證失敗，無權限存取此資料！</h3>", 403
 
     target_area = request.args.get("area", "").strip()
@@ -511,7 +530,7 @@ def export_csv():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         if target_area:
             cursor.execute("""
                 SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') 
@@ -525,13 +544,13 @@ def export_csv():
                 FROM records 
                 ORDER BY area ASC, student_id ASC
             """)
-            
+
         records = cursor.fetchall()
 
         si = StringIO()
         cw = csv.writer(si)
         cw.writerow(["管理樓層", "房號床位", "學生姓名", "負責工作", "優先時段1", "優先時段2", "優先時段3", "備註事項", "檢查進度"])
-        
+
         for r in records:
             cw.writerow([
                 r[0], r[1], r[2], r[3],
@@ -544,7 +563,7 @@ def export_csv():
         csv_data = "\ufeff" + si.getvalue()
         floor_digits = "".join([char for char in target_area if char.isdigit()])
         safe_filename = f"dorm_records_floor_{floor_digits}.csv" if floor_digits else "dorm_records_all.csv"
-        
+
         return Response(
             csv_data,
             mimetype="text/csv",
@@ -558,17 +577,18 @@ def export_csv():
         if conn:
             conn.close()
 
+
 @app.route("/admin/add_slot", methods=["POST"])
 def add_slot():
     """後台功能：新增單一時段"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     time_str = data.get("time_str", "").strip()
     max_limit = int(data.get("max_limit", 3))
     current_admin_area = session.get("admin_area")
-    
+
     conn = None
     cursor = None
     try:
@@ -593,12 +613,13 @@ def add_slot():
         if conn:
             conn.close()
 
+
 @app.route("/admin/batch_add_slots", methods=["POST"])
 def batch_add_slots():
     """後台功能：批量自動生成開放時段（自動略過已存在的重複時段）"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     start_date_str = data.get("start_date", "").strip()
     start_time_str = data.get("start_time", "").strip()
@@ -615,31 +636,31 @@ def batch_add_slots():
     try:
         start_dt = datetime.strptime(f"{start_date_str} {start_time_str}", "%Y-%m-%d %H:%M")
         end_dt = datetime.strptime(f"{start_date_str} {end_time_str}", "%Y-%m-%d %H:%M")
-        
+
         if start_dt >= end_dt:
             return jsonify({"status": "error", "message": "❌ 開始時間不能晚於或等於結束時間！"})
 
         conn = get_db_connection()
         cursor = conn.cursor()
-        
+
         curr_dt = start_dt
         success_count = 0
         skip_count = 0
 
         while curr_dt <= end_dt:
             formatted_time = f"{curr_dt.month}/{curr_dt.day} {curr_dt.strftime('%H:%M')}"
-            
+
             cursor.execute("""
                 INSERT INTO slots (time_str, max_limit, area) 
                 VALUES (%s, %s, %s)
                 ON CONFLICT (time_str, area) DO NOTHING
             """, (formatted_time, max_limit, current_admin_area))
-            
+
             if cursor.rowcount == 1:
                 success_count += 1
             else:
                 skip_count += 1
-                
+
             curr_dt += timedelta(minutes=interval_mins)
 
         conn.commit()
@@ -647,7 +668,7 @@ def batch_add_slots():
         msg = f"🎉 批量上架完成！成功新增 {success_count} 個新時段。"
         if skip_count > 0:
             msg += f"（有 {skip_count} 個已存在的時段已自動略過）"
-            
+
         return jsonify({"status": "success", "message": msg})
     except Exception as e:
         if conn:
@@ -659,12 +680,13 @@ def batch_add_slots():
         if conn:
             conn.close()
 
+
 @app.route("/admin/delete_slots_batch", methods=["POST"])
 def delete_slots_batch():
     """後台功能：一鍵刪除勾選的多個時段"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     times_to_delete = data.get("times", [])
     current_admin_area = session.get("admin_area")
@@ -681,7 +703,7 @@ def delete_slots_batch():
             DELETE FROM slots 
             WHERE area = %s AND time_str = ANY(%s)
         """, (current_admin_area, times_to_delete))
-        
+
         conn.commit()
         deleted_count = cursor.rowcount
         return jsonify({"status": "success", "message": f"🗑️ 成功批量刪除 {deleted_count} 個開放時段！"})
@@ -695,16 +717,17 @@ def delete_slots_batch():
         if conn:
             conn.close()
 
+
 @app.route("/admin/delete_slot", methods=["POST"])
 def delete_slot():
     """後台功能：單筆刪除開放時段"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     time_str = data.get("time_str", "").strip()
     current_admin_area = session.get("admin_area")
-    
+
     conn = None
     cursor = None
     try:
@@ -723,12 +746,13 @@ def delete_slot():
         if conn:
             conn.close()
 
+
 @app.route("/admin/update_slot_limit", methods=["POST"])
 def update_slot_limit():
     """後台功能：即時修改單一時段的人數上限"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     data = request.get_json() or {}
     time_str = data.get("time_str", "").strip()
     new_limit = data.get("max_limit")
@@ -763,19 +787,20 @@ def update_slot_limit():
         if conn:
             conn.close()
 
+
 @app.route("/admin/delete_student", methods=["POST"])
 def delete_student():
     """後台功能：刪除單一學生的預約紀錄"""
-    if not session.get("admin_logged_in"): 
+    if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     current_admin_area = session.get("admin_area")
     data = request.get_json() or {}
     bed_no = data.get("student_id", "").strip()
-    
-    if not bed_no: 
+
+    if not bed_no:
         return jsonify({"status": "error", "message": "缺少必要的房號床位參數！"})
-        
+
     conn = None
     cursor = None
     try:
@@ -794,14 +819,15 @@ def delete_student():
         if conn:
             conn.close()
 
+
 @app.route("/admin/clear", methods=["POST"])
 def admin_clear():
     """後台功能：清空當前樓層所有預約紀錄"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
-        
+
     current_admin_area = session.get("admin_area")
-    
+
     conn = None
     cursor = None
     try:
@@ -820,11 +846,13 @@ def admin_clear():
         if conn:
             conn.close()
 
+
 @app.route("/admin/logout")
 def admin_logout():
     """後台登出"""
     session.clear()
     return redirect(url_for("admin_login"))
+
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True)
