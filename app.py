@@ -463,6 +463,53 @@ def update_status():
             conn.close()
 
 
+@app.route("/admin/update_student_times", methods=["POST"])
+def update_student_times():
+    """後台功能：樓長手動更改學生的三個檢查時段"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    student_id = (data.get("student_id") or "").strip()
+    time1 = (data.get("time1") or "").strip()
+    time2 = (data.get("time2") or "").strip()
+    time3 = (data.get("time3") or "").strip()
+    current_admin_area = session.get("admin_area")
+
+    if not student_id or not time1 or not time2 or not time3:
+        return jsonify({"status": "error", "message": "❌ 三個檢查時段皆不可為空！"})
+
+    if len({time1, time2, time3}) < 3:
+        return jsonify({"status": "error", "message": "❌ 三個檢查時段不可重複選擇同一個時間！"})
+
+    sorted_times = sorted([time1, time2, time3], key=lambda t: resolve_slot_datetime(t))
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE records
+            SET time1 = %s, time2 = %s, time3 = %s
+            WHERE area = %s AND student_id = %s
+        """, (sorted_times[0], sorted_times[1], sorted_times[2], current_admin_area, student_id))
+        conn.commit()
+        return jsonify({
+            "status": "success",
+            "message": f"✅ 已更新【{student_id}】的預約時段：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
+        })
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": f"更新失敗：{str(e)}"})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
 @app.route("/admin/update_announcement", methods=["POST"])
 def update_announcement():
     """後台功能：儲存/更新當前樓層的離宿注意事項"""

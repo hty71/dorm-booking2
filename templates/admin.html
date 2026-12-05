@@ -302,24 +302,60 @@
                     <th style="width: 85px;">房號床位</th>
                     <th style="width: 80px;">姓名</th>
                     <th style="width: 120px; color: #d63031;">負責空間</th>
-                    <th style="min-width: 100px;">第1次檢查</th>
-                    <th style="min-width: 100px;">第2次檢查</th>
-                    <th style="min-width: 100px;">離宿檢查</th>
+                    <th style="min-width: 110px;">第1次檢查</th>
+                    <th style="min-width: 110px;">第2次檢查</th>
+                    <th style="min-width: 110px;">離宿檢查</th>
                     <th style="min-width: 120px;">學生備註</th>
                     <th style="width: 110px;">檢查狀態</th>
-                    <th style="width: 60px;">操作</th>
+                    <th style="width: 120px;">操作</th>
                 </tr>
             </thead>
             <tbody>
+                {% set area_slots = [] %}
+                {% for s in slots_data %}
+                    {% set s_time = s[0] if s[0] is string else s[1] %}
+                    {% set s_area = s[2] if s[2] is string else s[3] %}
+                    {% if s_area == session['admin_area'] %}
+                        {% set _ = area_slots.append(s_time) %}
+                    {% endif %}
+                {% endfor %}
+
                 {% for row in records %}
                 <tr>
                     <td>{{ row['id'] }}</td>
                     <td><b>{{ row['student_id'] }}</b></td>
                     <td>{{ row['name'] }}</td>
                     <td style="color: #d63031; font-weight: bold;">{{ row['job'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time1'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time2'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time3'] }}</td>
+                    <td style="background: #f8fafc;">
+                        <select id="t1_{{ row['student_id'] }}" style="padding: 4px 6px; font-size: 12.5px;">
+                            {% if row['time1'] and row['time1'] not in area_slots %}
+                                <option value="{{ row['time1'] }}" selected>{{ row['time1'] }}</option>
+                            {% endif %}
+                            {% for st in area_slots %}
+                                <option value="{{ st }}" {% if st == row['time1'] %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td style="background: #f8fafc;">
+                        <select id="t2_{{ row['student_id'] }}" style="padding: 4px 6px; font-size: 12.5px;">
+                            {% if row['time2'] and row['time2'] not in area_slots %}
+                                <option value="{{ row['time2'] }}" selected>{{ row['time2'] }}</option>
+                            {% endif %}
+                            {% for st in area_slots %}
+                                <option value="{{ st }}" {% if st == row['time2'] %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td style="background: #f8fafc;">
+                        <select id="t3_{{ row['student_id'] }}" style="padding: 4px 6px; font-size: 12.5px;">
+                            {% if row['time3'] and row['time3'] not in area_slots %}
+                                <option value="{{ row['time3'] }}" selected>{{ row['time3'] }}</option>
+                            {% endif %}
+                            {% for st in area_slots %}
+                                <option value="{{ st }}" {% if st == row['time3'] %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
                     <td style="color:#64748b; font-size: 12.5px; max-width: 180px; white-space: normal;">{{ row['note'] }}</td>
                     <td>
                         <select class="status-select {% if row['status'] == '合格' %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
@@ -330,7 +366,10 @@
                         </select>
                     </td>
                     <td>
-                        <button class="btn btn-red" onclick="deleteStudent('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 3px 8px; font-size: 11px;">刪除</button>
+                        <div style="display: inline-flex; gap: 4px;">
+                            <button class="btn btn-green" onclick="updateStudentTimes('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 3px 8px; font-size: 11px;">儲存時間</button>
+                            <button class="btn btn-red" onclick="deleteStudent('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 3px 8px; font-size: 11px;">刪除</button>
+                        </div>
                     </td>
                 </tr>
                 {% else %}
@@ -370,6 +409,33 @@
             }
             alert("❌ 狀態更新失敗：" + err.message);
         });
+    }
+
+    function updateStudentTimes(student_id, name) {
+        const time1 = document.getElementById(`t1_${student_id}`).value;
+        const time2 = document.getElementById(`t2_${student_id}`).value;
+        const time3 = document.getElementById(`t3_${student_id}`).value;
+
+        if (!confirm(`確定要更改【${student_id} ${name}】同學的預約時段嗎？`)) return;
+
+        fetch("/admin/update_student_times", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                student_id: student_id,
+                time1: time1,
+                time2: time2,
+                time3: time3
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            alert(data.message);
+            if (data.status === "success") {
+                window.location.reload();
+            }
+        })
+        .catch(() => alert("❌ 連線失敗，請稍後再試！"));
     }
 
     function updateSlotLimit(time_str, input_id) {
