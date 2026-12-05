@@ -517,14 +517,26 @@ document.getElementById("form").addEventListener("submit", function(e){
         );
     });
 
-    dateObjects.sort((a, b) => a - b);
+dateObjects.sort((a, b) => a - b);
+
+    // 轉為「純日期（午夜 00:00）」計算日曆天數差，避免受當天小時分鐘影響
+    const dayDates = dateObjects.map(d => new Date(d.getFullYear(), d.getMonth(), d.getDate()));
     const oneDayMs = 24 * 60 * 60 * 1000;
 
-    if ((dateObjects[2] - dateObjects[0]) > 7 * oneDayMs) {
-        alert("❌ 第1次檢查時間必須在離宿檢查的前一週（7天）內。"); return;
+    const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs); // 第1次距離離宿檢查的天數
+    const diffDays2 = Math.round((dayDates[2] - dayDates[1]) / oneDayMs); // 第2次距離離宿檢查的天數
+
+    if (diffDays1 < 1 || diffDays1 > 7) {
+        alert("❌ 第1次檢查時間必須在離宿檢查的前一週（1～7天）內。");
+        return;
     }
-    if ((dateObjects[2] - dateObjects[1]) > 2 * oneDayMs) {
-        alert("❌ 第2次檢查時間必須在離宿檢查的前兩天（2天）內。"); return;
+    if (diffDays2 < 2 || diffDays2 > 3) {
+        alert("❌ 第2次檢查時間必須在離宿檢查的前 2～3 天內。");
+        return;
+    }
+    if (dayDates[0] >= dayDates[1]) {
+        alert("❌ 第1次檢查日期必須早於第2次檢查日期。");
+        return;
     }
 
     let sortedTimes = dateObjects.map(d => {
