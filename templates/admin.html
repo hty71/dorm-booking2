@@ -26,7 +26,7 @@
             margin: 10px 0;
         }
         
-        table { width: 100%; border-collapse: collapse; min-width: 780px; background: #fff; }
+        table { width: 100%; border-collapse: collapse; min-width: 820px; background: #fff; }
         th, td { border: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; font-size: 13.5px; white-space: nowrap; }
         th { background-color: #f8fafc; color: #334155; font-weight: bold; }
         tr:nth-child(even) { background-color: #fcfdfe; }
@@ -299,6 +299,7 @@
             <thead>
                 <tr>
                     <th style="width: 45px;">ID</th>
+                    <th style="width: 175px;">操作</th>
                     <th style="width: 85px;">房號床位</th>
                     <th style="width: 80px;">姓名</th>
                     <th style="width: 120px; color: #d63031;">負責空間</th>
@@ -306,35 +307,33 @@
                     <th style="min-width: 100px;">第2次檢查</th>
                     <th style="min-width: 100px;">離宿檢查</th>
                     <th style="min-width: 120px;">學生備註</th>
-                    <th style="width: 110px;">檢查狀態</th>
-                    <th style="width: 130px;">操作</th>
+                    <th style="width: 140px; color: #1d4ed8;">幹部備註</th>
                 </tr>
             </thead>
             <tbody>
                 {% for row in records %}
                 <tr>
                     <td>{{ row['id'] }}</td>
+                    <td>
+                        <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
+                            <select class="status-select {% if row['status'] == '合格' %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
+                                    onchange="updateStudentStatus('{{ row['student_id'] }}', this.value)">
+                                <option value="未檢查" {% if row['status'] == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
+                                <option value="合格" {% if row['status'] == '合格' %}selected{% endif %}>✅ 合格</option>
+                                <option value="待複檢" {% if row['status'] == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
+                            </select>
+                            <button class="btn" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" data-t1="{{ row['time1'] }}" data-t2="{{ row['time2'] }}" data-t3="{{ row['time3'] }}" data-admin-note="{{ row['admin_note'] }}" onclick="openEditTimeModalFromBtn(this)" style="background: #3b82f6; color: white; padding: 4px 7px; font-size: 11.5px;">✏️ 編輯</button>
+                            <button class="btn btn-red" onclick="deleteStudent('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 4px 7px; font-size: 11.5px;">刪除</button>
+                        </div>
+                    </td>
                     <td><b>{{ row['student_id'] }}</b></td>
                     <td>{{ row['name'] }}</td>
                     <td style="color: #d63031; font-weight: bold;">{{ row['job'] }}</td>
                     <td style="background: #f8fafc;">{{ row['time1'] }}</td>
                     <td style="background: #f8fafc;">{{ row['time2'] }}</td>
                     <td style="background: #f8fafc;">{{ row['time3'] }}</td>
-                    <td style="color:#64748b; font-size: 12.5px; max-width: 180px; white-space: normal;">{{ row['note'] }}</td>
-                    <td>
-                        <select class="status-select {% if row['status'] == '合格' %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
-                                onchange="updateStudentStatus('{{ row['student_id'] }}', this.value)">
-                            <option value="未檢查" {% if row['status'] == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
-                            <option value="合格" {% if row['status'] == '合格' %}selected{% endif %}>✅ 合格</option>
-                            <option value="待複檢" {% if row['status'] == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
-                        </select>
-                    </td>
-                    <td>
-                        <div style="display: inline-flex; gap: 4px;">
-                            <button class="btn" onclick="openEditTimeModal('{{ row['student_id'] }}', '{{ row['name'] }}', '{{ row['time1'] }}', '{{ row['time2'] }}', '{{ row['time3'] }}')" style="background: #3b82f6; color: white; padding: 4px 8px; font-size: 11.5px;">✏️ 改時間</button>
-                            <button class="btn btn-red" onclick="deleteStudent('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 4px 8px; font-size: 11.5px;">刪除</button>
-                        </div>
-                    </td>
+                    <td style="color:#64748b; font-size: 12.5px; max-width: 160px; white-space: normal;">{{ row['note'] }}</td>
+                    <td style="color:#1e3a8a; font-size: 12.5px; max-width: 180px; white-space: normal; background: #eff6ff;">{{ row['admin_note'] }}</td>
                 </tr>
                 {% else %}
                 <tr><td colspan="10" style="text-align: center; color: #94a3b8; padding: 25px;">目前尚無預約紀錄</td></tr>
@@ -344,11 +343,11 @@
     </div>
 </div>
 
-<!-- ✏️ 更改預約時間置中彈窗 -->
+<!-- ✏️ 更改預約時間與備註置中彈窗 -->
 <div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
     <div style="background: #fff; width: 100%; max-width: 400px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
-            <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 更改預約時間</h3>
+            <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯時間與備註</h3>
             <button type="button" onclick="closeEditTimeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
         </div>
 
@@ -377,6 +376,11 @@
                     <select id="edit_d3" onchange="syncModalTimeOptions(3)"></select>
                     <select id="edit_t3"></select>
                 </div>
+            </div>
+
+            <div style="background: #eff6ff; padding: 10px; border-radius: 8px; border: 1px solid #bfdbfe;">
+                <div style="font-weight: bold; font-size: 13px; color: #1e3a8a; margin-bottom: 6px;">📝 幹部備註（複檢時間／未通過原因）</div>
+                <textarea id="editAdminNoteInput" rows="2" placeholder="例如：地板油污，改約 12/27 15:00 複檢" style="width: 100%; padding: 6px 8px; border: 1px solid #93c5fd; border-radius: 6px; font-size: 13px; font-family: inherit;"></textarea>
             </div>
         </div>
 
@@ -447,9 +451,21 @@
 
     let currentGroupedSlots = new Map();
 
-    function openEditTimeModal(studentId, name, t1, t2, t3) {
+    function openEditTimeModalFromBtn(btn) {
+        openEditTimeModal(
+            btn.getAttribute("data-student-id"),
+            btn.getAttribute("data-name"),
+            btn.getAttribute("data-t1"),
+            btn.getAttribute("data-t2"),
+            btn.getAttribute("data-t3"),
+            btn.getAttribute("data-admin-note") || ""
+        );
+    }
+
+    function openEditTimeModal(studentId, name, t1, t2, t3, adminNote = "") {
         document.getElementById("editModalStudentId").value = studentId;
-        document.getElementById("editModalTitle").innerText = `✏️ 更改時間 — ${studentId} ${name}`;
+        document.getElementById("editModalTitle").innerText = `✏️ 編輯時間與備註 — ${studentId} ${name}`;
+        document.getElementById("editAdminNoteInput").value = adminNote;
         currentGroupedSlots = getGroupedSlots([t1, t2, t3]);
 
         [t1, t2, t3].forEach((val, idx) => {
@@ -498,11 +514,12 @@
         const time1 = `${document.getElementById("edit_d1").value} ${document.getElementById("edit_t1").value}`;
         const time2 = `${document.getElementById("edit_d2").value} ${document.getElementById("edit_t2").value}`;
         const time3 = `${document.getElementById("edit_d3").value} ${document.getElementById("edit_t3").value}`;
+        const admin_note = document.getElementById("editAdminNoteInput").value;
 
         fetch("/admin/update_student_times", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ student_id, time1, time2, time3 })
+            body: JSON.stringify({ student_id, time1, time2, time3, admin_note })
         })
         .then(res => res.json())
         .then(data => {

@@ -87,6 +87,19 @@ def init_db():
             END $$;
         """)
 
+        # 自動升級：為 records 表檢查並補上 admin_note 欄位（樓長/幹部備註）
+        cursor.execute("""
+            DO $$ 
+            BEGIN 
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name='records' AND column_name='admin_note'
+                ) THEN 
+                    ALTER TABLE records ADD COLUMN admin_note TEXT DEFAULT ''; 
+                END IF; 
+            END $$;
+        """)
+
         # 3. 建立離宿注意事項/公告資料表
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS announcements (
@@ -276,7 +289,7 @@ def query_booking():
         conn = get_db_connection()
         cursor = conn.cursor(cursor_factory=DictCursor)
         cursor.execute("""
-            SELECT student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') as status
+            SELECT student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, '') as admin_note, COALESCE(status, '未檢查') as status
             FROM records
             WHERE area = %s AND UPPER(student_id) = UPPER(%s)
         """, (area, student_id))
@@ -295,6 +308,7 @@ def query_booking():
                 "time2": record["time2"],
                 "time3": record["time3"],
                 "note": record["note"] or "無",
+                "admin_note": record["admin_note"] or "",
                 "check_status": record["status"]
             }
         })
@@ -373,7 +387,7 @@ def admin_dashboard():
         slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
 
         cursor.execute("""
-            SELECT id, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') as status
+            SELECT id, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, '') as admin_note, COALESCE(status, '未檢查') as status
             FROM records 
             WHERE area = %s 
             ORDER BY student_id ASC
@@ -465,7 +479,7 @@ def update_status():
 
 @app.route("/admin/update_student_times", methods=["POST"])
 def update_student_times():
-    """後台功能：樓長手動更改學生的三個檢查時段"""
+    """後台功能：樓長手動更改學生的三個檢查時段與幹部備註"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
@@ -474,6 +488,7 @@ def update_student_times():
     time1 = (data.get("time1") or "").strip()
     time2 = (data.get("time2") or "").strip()
     time3 = (data.get("time3") or "").strip()
+    admin_note = (data.get("admin_note") or "").strip()
     current_admin_area = session.get("admin_area")
 
     if not student_id or not time1 or not time2 or not time3:
@@ -491,13 +506,13 @@ def update_student_times():
         cursor = conn.cursor()
         cursor.execute("""
             UPDATE records
-            SET time1 = %s, time2 = %s, time3 = %s
+            SET time1 = %s, time2 = %s, time3 = %s, admin_note = %s
             WHERE area = %s AND student_id = %s
-        """, (sorted_times[0], sorted_times[1], sorted_times[2], current_admin_area, student_id))
+        """, (sorted_times[0], sorted_times[1], sorted_times[2], admin_note, current_admin_area, student_id))
         conn.commit()
         return jsonify({
             "status": "success",
-            "message": f"✅ 已更新【{student_id}】的預約時段：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
+            "message": f"✅ 已更新【{student_id}】的預約時段與備註：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
         })
     except Exception as e:
         if conn:
@@ -580,14 +595,14 @@ def export_csv():
 
         if target_area:
             cursor.execute("""
-                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') 
+                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, ''), COALESCE(status, '未檢查') 
                 FROM records 
                 WHERE area = %s
                 ORDER BY student_id ASC
             """, (target_area,))
         else:
             cursor.execute("""
-                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(status, '未檢查') 
+                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, ''), COALESCE(status, '未檢查') 
                 FROM records 
                 ORDER BY area ASC, student_id ASC
             """)
@@ -596,7 +611,7 @@ def export_csv():
 
         si = StringIO()
         cw = csv.writer(si)
-        cw.writerow(["管理樓層", "房號床位", "學生姓名", "負責工作", "優先時段1", "優先時段2", "優先時段3", "備註事項", "檢查進度"])
+        cw.writerow(["管理樓層", "房號床位", "學生姓名", "負責工作", "優先時段1", "優先時段2", "優先時段3", "備註事項", "幹部備註", "檢查進度"])
 
         for r in records:
             cw.writerow([
@@ -604,7 +619,7 @@ def export_csv():
                 f" {r[4]}" if r[4] else "",
                 f" {r[5]}" if r[5] else "",
                 f" {r[6]}" if r[6] else "",
-                r[7], r[8]
+                r[7], r[8], r[9]
             ])
 
         csv_data = "\ufeff" + si.getvalue()
