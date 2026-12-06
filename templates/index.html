@@ -46,6 +46,10 @@
         .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: #999; }
         .query-result-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 15px; display: none; font-size: 14px; line-height: 1.8; }
 
+        @keyframes spinFrontLoading {
+            to { transform: rotate(360deg); }
+        }
+
         /* 手機版專屬微調 */
         @media (max-width: 600px) {
             body { padding: 10px; }
@@ -194,7 +198,27 @@
     </div>
 </div>
 
+<!-- ⏳ 前台處理中遮罩 -->
+<div id="frontLoadingOverlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 10000; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #ffffff; padding: 18px 24px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: flex; align-items: center; gap: 12px; max-width: 300px;">
+        <div style="width: 22px; height: 22px; border: 3px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spinFrontLoading 0.8s linear infinite; flex-shrink: 0;"></div>
+        <div id="frontLoadingText" style="font-size: 14px; font-weight: bold; color: #1e293b;">稍等一下，處理中...</div>
+    </div>
+</div>
+
 <script>
+function showFrontLoading(msg = "稍等一下，處理中...") {
+    const overlay = document.getElementById("frontLoadingOverlay");
+    const textEl = document.getElementById("frontLoadingText");
+    if (textEl) textEl.innerText = msg;
+    if (overlay) overlay.style.display = "flex";
+}
+
+function hideFrontLoading() {
+    const overlay = document.getElementById("frontLoadingOverlay");
+    if (overlay) overlay.style.display = "none";
+}
+
 function resolveSlotDate(month, day, hour = 0, minute = 0) {
     const now = new Date();
     let year = now.getFullYear();
@@ -241,6 +265,7 @@ function doQueryBooking() {
         return;
     }
 
+    showFrontLoading("稍等一下，正在查詢紀錄...");
     fetch("/query_booking", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -248,9 +273,14 @@ function doQueryBooking() {
     })
     .then(r => r.json())
     .then(res => {
+        hideFrontLoading();
         resultBox.style.display = "block";
         if (res.status === "success") {
             const d = res.data;
+            const adminNoteHtml = (d.admin_note && d.admin_note.trim() !== "")
+                ? `<div style="margin-top: 8px; padding: 8px 10px; background: #eff6ff; border-left: 3px solid #2563eb; border-radius: 6px; color: #1e3a8a;"><b>幹部備註：</b>${d.admin_note}</div>`
+                : "";
+
             resultBox.innerHTML = `
                 <div style="border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                     <b>學生姓名：</b>${d.name} (${d.student_id})<br>
@@ -263,12 +293,14 @@ function doQueryBooking() {
                     <b>離宿檢查：</b>${d.time3}<br>
                     <b>備註：</b>${d.note}
                 </div>
+                ${adminNoteHtml}
             `;
         } else {
             resultBox.innerHTML = `<span style="color: #e53e3e;">❌ ${res.message}</span>`;
         }
     })
-    .catch(err => {
+    .catch(() => {
+        hideFrontLoading();
         alert("連線失敗，請稍後再試！");
     });
 }
@@ -277,9 +309,9 @@ function loadAnnouncement(area) {
     const noticeBox = document.getElementById("noticeBox");
     if (!area) {
         noticeBox.innerText = "請先選擇下方宿舍區域以載入專屬注意事項...";
-        return;
+        return Promise.resolve();
     }
-    fetch(`/get_announcement?area=${encodeURIComponent(area)}`)
+    return fetch(`/get_announcement?area=${encodeURIComponent(area)}`)
         .then(res => res.json())
         .then(data => {
             if (data.content) {
@@ -300,58 +332,62 @@ function handleAreaChange() {
     const jobSelect = document.getElementById("job");
     const job2Select = document.getElementById("job2");
     const selectedArea = areaSelect.value;
-    
-    loadAnnouncement(selectedArea);
+
     filterSlots();
-    
+
     jobSelect.innerHTML = '<option value="">-- 請先選擇上方房號床號 --</option>';
     jobSelect.disabled = true;
     job2Select.innerHTML = '<option value="">-- 請先選擇上方房號床號 --</option>';
     job2Select.disabled = true;
 
     if (!selectedArea) {
+        loadAnnouncement("");
         bedSelect.innerHTML = '<option value="">-- 請先選擇上方宿舍區域樓層 --</option>';
         bedSelect.disabled = true;
         return;
     }
-    
+
     const floorMatch = selectedArea.match(/\d+/);
     if (!floorMatch) return;
     const floorNum = floorMatch[0];
-    
-    fetch("/get_occupied_beds?area=" + encodeURIComponent(selectedArea))
-    .then(r => {
-        if (!r.ok) throw new Error(`HTTP 錯誤: ${r.status}`);
-        return r.json();
-    })
-    .then(data => {
-        const occupiedBeds = data && data.occupied ? data.occupied : []; 
-        let htmlStr = '<option value="">-- 請選擇您的房號床號 --</option>';
-        
-        for (let r = 1; r <= 12; r++) {
-            let roomNo = `${floorNum}${String(r).padStart(2, '0')}`; 
-            ['A', 'B', 'C', 'D'].forEach(letter => {
-                let fullBedCode = `${roomNo}${letter}`; 
-                if (!occupiedBeds.includes(fullBedCode)) {
-                    htmlStr += `<option value="${fullBedCode}">${fullBedCode} 床位</option>`;
-                }
-            });
-        }
-        bedSelect.innerHTML = htmlStr;
-        bedSelect.disabled = false;
-    })
-    .catch(err => {
-        console.error("讀取床位失敗，啟動全開放容錯模式:", err);
-        let htmlStr = '<option value="">-- 請選擇您的房號床號 --</option>';
-        for (let r = 1; r <= 12; r++) {
-            let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
-            ['A', 'B', 'C', 'D'].forEach(letter => { 
-                htmlStr += `<option value="${roomNo}${letter}">${roomNo}${letter} 床位</option>`; 
-            });
-        }
-        bedSelect.innerHTML = htmlStr;
-        bedSelect.disabled = false;
-    });
+
+    showFrontLoading("稍等一下，正在載入樓層資料...");
+    const annReq = loadAnnouncement(selectedArea);
+    const bedReq = fetch("/get_occupied_beds?area=" + encodeURIComponent(selectedArea))
+        .then(r => {
+            if (!r.ok) throw new Error(`HTTP 錯誤: ${r.status}`);
+            return r.json();
+        })
+        .then(data => {
+            const occupiedBeds = data && data.occupied ? data.occupied : [];
+            let htmlStr = '<option value="">-- 請選擇您的房號床號 --</option>';
+
+            for (let r = 1; r <= 12; r++) {
+                let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
+                ['A', 'B', 'C', 'D'].forEach(letter => {
+                    let fullBedCode = `${roomNo}${letter}`;
+                    if (!occupiedBeds.includes(fullBedCode)) {
+                        htmlStr += `<option value="${fullBedCode}">${fullBedCode} 床位</option>`;
+                    }
+                });
+            }
+            bedSelect.innerHTML = htmlStr;
+            bedSelect.disabled = false;
+        })
+        .catch(err => {
+            console.error("讀取床位失敗，啟動全開放容錯模式:", err);
+            let htmlStr = '<option value="">-- 請選擇您的房號床號 --</option>';
+            for (let r = 1; r <= 12; r++) {
+                let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
+                ['A', 'B', 'C', 'D'].forEach(letter => {
+                    htmlStr += `<option value="${roomNo}${letter}">${roomNo}${letter} 床位</option>`;
+                });
+            }
+            bedSelect.innerHTML = htmlStr;
+            bedSelect.disabled = false;
+        });
+
+    Promise.all([annReq, bedReq]).finally(() => hideFrontLoading());
 }
 
 function handleBedChange() {
@@ -367,10 +403,12 @@ function handleBedChange() {
         job2Select.disabled = true;
         return;
     }
-    
+
+    showFrontLoading("稍等一下，正在確認打掃區域...");
     fetch(`/get_occupied_beds?area=${encodeURIComponent(areaVal)}&room_no=${bedVal.substring(0, 3)}`)
     .then(r => r.json())
     .then(data => {
+        hideFrontLoading();
         const occupiedJobs = data.occupied_jobs || []; 
         const allJobs = ['房間內外', '洗手台', '廁所', '淋浴間'];
         
@@ -395,6 +433,10 @@ function handleBedChange() {
         });
         job2Select.innerHTML = htmlStr2;
         job2Select.disabled = false;
+    })
+    .catch(() => {
+        hideFrontLoading();
+        alert("載入打掃區域失敗，請稍後再試！");
     });
 }
 
@@ -517,7 +559,7 @@ document.getElementById("form").addEventListener("submit", function(e){
         );
     });
 
-dateObjects.sort((a, b) => a - b);
+    dateObjects.sort((a, b) => a - b);
 
     // 轉為「純日期（午夜 00:00）」計算日曆天數差，避免受當天小時分鐘影響
     const dayDates = dateObjects.map(d => new Date(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -543,6 +585,7 @@ dateObjects.sort((a, b) => a - b);
         return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     });
 
+    showFrontLoading("稍等一下，正在送出預約...");
     fetch("/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -550,8 +593,16 @@ dateObjects.sort((a, b) => a - b);
     })
     .then(response => response.json())
     .then(data => {
+        hideFrontLoading();
         alert(data.message);
-        if(data.status === "success") window.location.reload();
+        if (data.status === "success") {
+            showFrontLoading("稍等一下，正在更新畫面...");
+            window.location.reload();
+        }
+    })
+    .catch(() => {
+        hideFrontLoading();
+        alert("❌ 連線失敗，請稍後再試！");
     });
 });
 </script>
