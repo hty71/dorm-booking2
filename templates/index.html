@@ -207,6 +207,8 @@
 </div>
 
 <script>
+const CRASH_MSG = "網站爆啦！趕快找你們樓長";
+
 function showFrontLoading(msg = "稍等一下，處理中...") {
     const overlay = document.getElementById("frontLoadingOverlay");
     const textEl = document.getElementById("frontLoadingText");
@@ -271,7 +273,10 @@ function doQueryBooking() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area: area, student_id: bed })
     })
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) throw new Error(CRASH_MSG);
+        return r.json();
+    })
     .then(res => {
         hideFrontLoading();
         resultBox.style.display = "block";
@@ -301,7 +306,7 @@ function doQueryBooking() {
     })
     .catch(() => {
         hideFrontLoading();
-        alert("連線失敗，請稍後再試！");
+        alert(CRASH_MSG);
     });
 }
 
@@ -320,8 +325,7 @@ function loadAnnouncement(area) {
                 noticeBox.innerText = "目前此樓層無特別注意事項。";
             }
         })
-        .catch(err => {
-            console.error("載入注意事項失敗:", err);
+        .catch(() => {
             noticeBox.innerText = "1. 請確實清空個人物品與寢室垃圾。\n2. 離宿前請將個人負責打掃空間清理乾淨。\n3. 請準時於寢室等候幹部檢查。";
         });
 }
@@ -355,7 +359,7 @@ function handleAreaChange() {
     const annReq = loadAnnouncement(selectedArea);
     const bedReq = fetch("/get_occupied_beds?area=" + encodeURIComponent(selectedArea))
         .then(r => {
-            if (!r.ok) throw new Error(`HTTP 錯誤: ${r.status}`);
+            if (!r.ok) throw new Error(CRASH_MSG);
             return r.json();
         })
         .then(data => {
@@ -374,8 +378,7 @@ function handleAreaChange() {
             bedSelect.innerHTML = htmlStr;
             bedSelect.disabled = false;
         })
-        .catch(err => {
-            console.error("讀取床位失敗，啟動全開放容錯模式:", err);
+        .catch(() => {
             let htmlStr = '<option value="">-- 請選擇您的房號床號 --</option>';
             for (let r = 1; r <= 12; r++) {
                 let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
@@ -406,7 +409,10 @@ function handleBedChange() {
 
     showFrontLoading("稍等一下，正在確認打掃區域...");
     fetch(`/get_occupied_beds?area=${encodeURIComponent(areaVal)}&room_no=${bedVal.substring(0, 3)}`)
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) throw new Error(CRASH_MSG);
+        return r.json();
+    })
     .then(data => {
         hideFrontLoading();
         const occupiedJobs = data.occupied_jobs || []; 
@@ -436,7 +442,7 @@ function handleBedChange() {
     })
     .catch(() => {
         hideFrontLoading();
-        alert("載入打掃區域失敗，請稍後再試！");
+        alert(CRASH_MSG);
     });
 }
 
@@ -561,12 +567,11 @@ document.getElementById("form").addEventListener("submit", function(e){
 
     dateObjects.sort((a, b) => a - b);
 
-    // 轉為「純日期（午夜 00:00）」計算日曆天數差，避免受當天小時分鐘影響
     const dayDates = dateObjects.map(d => new Date(d.getFullYear(), d.getMonth(), d.getDate()));
     const oneDayMs = 24 * 60 * 60 * 1000;
 
-    const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs); // 第1次距離離宿檢查的天數
-    const diffDays2 = Math.round((dayDates[2] - dayDates[1]) / oneDayMs); // 第2次距離離宿檢查的天數
+    const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs);
+    const diffDays2 = Math.round((dayDates[2] - dayDates[1]) / oneDayMs);
 
     if (diffDays1 < 1 || diffDays1 > 7) {
         alert("❌ 第1次檢查時間必須在離宿檢查的前一週（1～7天）內。");
@@ -591,7 +596,10 @@ document.getElementById("form").addEventListener("submit", function(e){
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area: areaVal, student_id: studentIdVal, name: nameVal, times: sortedTimes, note: noteVal, job: finalJob })
     })
-    .then(response => response.json())
+    .then(response => {
+        if (!response.ok) throw new Error(CRASH_MSG);
+        return response.json();
+    })
     .then(data => {
         hideFrontLoading();
         alert(data.message);
@@ -602,7 +610,7 @@ document.getElementById("form").addEventListener("submit", function(e){
     })
     .catch(() => {
         hideFrontLoading();
-        alert("❌ 連線失敗，請稍後再試！");
+        alert(CRASH_MSG);
     });
 });
 </script>

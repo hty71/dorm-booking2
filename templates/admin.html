@@ -172,9 +172,11 @@
     <div style="background: #eef7ed; border: 1px solid #c3e6cb; padding: 12px; border-radius: 8px; margin-bottom: 12px;">
         <h4 style="margin-top: 0; margin-bottom: 8px; color: #1e5631; font-size: 14px;">🤖 智慧批量自動產生時段</h4>
         <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <div style="display: flex; align-items: center; gap: 4px;">
+            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                 <label style="white-space: nowrap;">日期：</label>
                 <input type="date" id="batch_date">
+                <span style="font-size: 13px; color: #334155;">到</span>
+                <input type="date" id="batch_end_date">
             </div>
 
             <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -182,7 +184,7 @@
                 <select id="batch_start_hour">
                     {% for h in range(7, 23) %}
                         {% set h_str = "%02d" | format(h) %}
-                        <option value="{{ h_str }}" {% if h_str == '12' %}selected{% endif %}>{{ h_str }} 點</option>
+                        <option value="{{ h_str }}" {% if h_str == '10' %}selected{% endif %}>{{ h_str }} 點</option>
                     {% endfor %}
                 </select>
                 <select id="batch_start_minute">
@@ -198,7 +200,7 @@
                 <select id="batch_end_hour">
                     {% for h in range(7, 23) %}
                         {% set h_str = "%02d" | format(h) %}
-                        <option value="{{ h_str }}" {% if h_str == '13' %}selected{% endif %}>{{ h_str }} 點</option>
+                        <option value="{{ h_str }}" {% if h_str == '21' %}selected{% endif %}>{{ h_str }} 點</option>
                     {% endfor %}
                 </select>
                 <select id="batch_end_minute">
@@ -404,6 +406,8 @@
 </div>
 
 <script>
+    const CRASH_MSG = "網站爆啦！趕快找你們樓長";
+
     function showLoading(msg = "稍等一下，處理中...") {
         const overlay = document.getElementById("loadingOverlay");
         const textEl = document.getElementById("loadingText");
@@ -428,7 +432,7 @@
             try {
                 return JSON.parse(text);
             } catch {
-                throw new Error(`伺服器回應異常（HTTP ${res.status}），請重新登入後台再試`);
+                throw new Error(CRASH_MSG);
             }
         })
         .then(data => {
@@ -436,16 +440,16 @@
                 window.location.reload();
             } else {
                 hideLoading();
-                alert("❌ 更新失敗：" + data.message);
+                alert(data.message || CRASH_MSG);
             }
         })
-        .catch(err => {
+        .catch(() => {
             if (!isRetry) {
                 setTimeout(() => updateStudentStatus(student_id, new_status, true), 800);
                 return;
             }
             hideLoading();
-            alert("❌ 狀態更新失敗：" + err.message);
+            alert(CRASH_MSG);
         });
     }
 
@@ -549,7 +553,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ student_id, time1, time2, time3, admin_note })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -560,7 +567,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
+            alert(CRASH_MSG);
         });
     }
 
@@ -577,7 +584,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ time_str: time_str, max_limit: parseInt(new_limit, 10) })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -588,7 +598,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert("連線失敗，請檢查網路！");
+            alert(CRASH_MSG);
         });
     }
 
@@ -600,14 +610,17 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ content: content })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
         })
-        .catch(err => {
+        .catch(() => {
             hideLoading();
-            alert("儲存失敗：" + err);
+            alert(CRASH_MSG);
         });
     }
 
@@ -627,7 +640,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ time_str, max_limit })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -636,12 +652,13 @@
         })
         .catch(() => {
             hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
+            alert(CRASH_MSG);
         });
     }
 
     function submitBatchSlots() {
         const start_date = document.getElementById('batch_date').value;
+        const end_date = document.getElementById('batch_end_date').value || start_date;
         const start_hour = document.getElementById('batch_start_hour').value;
         const start_minute = document.getElementById('batch_start_minute').value;
         const end_hour = document.getElementById('batch_end_hour').value;
@@ -650,14 +667,20 @@
         const max_limit = document.getElementById('batch_limit').value;
 
         if (!start_date) {
-            alert('❌ 請選擇日期！');
+            alert('❌ 請選擇開始日期！');
+            return;
+        }
+
+        if (end_date < start_date) {
+            alert('❌ 結束日期不能早於開始日期！');
             return;
         }
 
         const start_time = `${start_hour}:${start_minute}`;
         const end_time = `${end_hour}:${end_minute}`;
+        const dateLabel = (end_date !== start_date) ? `${start_date} 至 ${end_date}` : start_date;
 
-        if (!confirm(`確定要為目前分區自動批量產生自 ${start_time} 至 ${end_time}，每 ${interval} 分鐘一個開放時段嗎？`)) {
+        if (!confirm(`確定要為目前分區於 ${dateLabel} 自動批量產生 ${start_time} 至 ${end_time}，每 ${interval} 分鐘一個開放時段嗎？`)) {
             return;
         }
 
@@ -667,13 +690,17 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 start_date: start_date,
+                end_date: end_date,
                 start_time: start_time,
                 end_time: end_time,
                 interval: parseInt(interval, 10),
                 max_limit: parseInt(max_limit, 10)
             })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -684,7 +711,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert('系統發生連線錯誤！');
+            alert(CRASH_MSG);
         });
     }
 
@@ -718,7 +745,10 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ times: selectedTimes })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -729,7 +759,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert('一鍵刪除時發生連線錯誤！');
+            alert(CRASH_MSG);
         });
     }
 
@@ -741,7 +771,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ time_str })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -750,7 +783,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
+            alert(CRASH_MSG);
         });
     }
 
@@ -762,7 +795,10 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ student_id: student_id })
         })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -773,7 +809,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
+            alert(CRASH_MSG);
         });
     }
 
@@ -781,7 +817,10 @@
         if(!confirm("⚠️ 確定要全數清空目前分區的所有學生登記紀錄嗎？此操作無法復原！")) return;
         showLoading("稍等一下，正在清空預約紀錄...");
         fetch("/admin/clear", { method: "POST" })
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
         .then(data => {
             hideLoading();
             alert(data.message);
@@ -790,7 +829,7 @@
         })
         .catch(() => {
             hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
+            alert(CRASH_MSG);
         });
     }
 

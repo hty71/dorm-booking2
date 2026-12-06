@@ -1,966 +1,967 @@
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>宿舍分區管理後台</title>
-    <style>
-        * { box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f6f9; padding: 12px; margin: 0; color: #1e293b; }
-        
-        /* 頂部導覽標頭 */
-        .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #1e293b; color: white; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; gap: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
-        .header h2 { margin: 0; font-size: 16px; line-height: 1.4; }
-        .header a { color: #fca5a5; text-decoration: none; font-weight: bold; font-size: 13.5px; background: rgba(255,255,255,0.1); padding: 5px 10px; border-radius: 6px; white-space: nowrap; }
-        
-        .card { background: white; padding: 16px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); margin-bottom: 16px; }
-        .card h3 { margin-top: 0; border-bottom: 2px solid #f1f5f9; padding-bottom: 8px; color: #1e293b; font-size: 16px; }
-        
-        /* 手機版表格滑動容器 */
-        .table-responsive {
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-            margin: 10px 0;
-        }
-        
-        table { width: 100%; border-collapse: collapse; min-width: 820px; background: #fff; }
-        th, td { border: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; font-size: 13.5px; white-space: nowrap; }
-        th { background-color: #f8fafc; color: #334155; font-weight: bold; }
-        tr:nth-child(even) { background-color: #fcfdfe; }
-        
-        .btn { padding: 7px 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
-        .btn-green { background: #28a745; color: white; }
-        .btn-red { background: #dc3545; color: white; }
-        .btn-sheets { background: #27ae60; color: white; } 
-        label { font-weight: bold; font-size: 13.5px; color: #334155; }
-        input, select { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; background: #fff; }
-        .chk-box { transform: scale(1.15); cursor: pointer; }
-        
-        /* 狀態標籤樣式 */
-        .status-select { font-weight: bold; padding: 4px 8px; border-radius: 4px; border: 1px solid #ccc; font-size: 12.5px; }
-        .status-pending { background-color: #fff3cd; color: #856404; }
-        .status-passed { background-color: #d4edda; color: #155724; }
-        .status-recheck { background-color: #f8d7da; color: #721c24; }
-        
-        .slot-edit-box { display: inline-flex; align-items: center; gap: 4px; }
+import os
+import csv
+from io import StringIO
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, Response
+from datetime import datetime, timedelta
+import psycopg2
+from psycopg2.extras import DictCursor
 
-        @keyframes spinLoading {
-            to { transform: rotate(360deg); }
-        }
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(24)
 
-        /* 手機版專屬排版優化 */
-        @media (max-width: 600px) {
-            body { padding: 10px; }
-            .header { padding: 12px 14px; }
-            .header h2 { font-size: 15px; }
-            .card { padding: 14px 12px; margin-bottom: 14px; }
-            .card h3 { font-size: 15px; }
-            .batch-submit-btn { width: 100%; margin-left: 0 !important; }
-            .slot-config-table { min-width: 480px !important; }
-            .slot-config-table th, .slot-config-table td { padding: 8px 10px; font-size: 12.5px; }
-            .records-action-bar { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
-            .records-action-bar .btn { width: 100%; text-align: center; }
-        }
-    </style>
-</head>
-<body>
+DATABASE_URL = os.environ.get("DATABASE_URL")
+ADMIN_MASTER_PASSWORD = os.environ.get("ADMIN_MASTER_PASSWORD")
+EXPORT_TOKEN = os.environ.get("EXPORT_TOKEN")
 
-<div class="header">
-    <h2>👑 宿舍管理後台 —【<span style="color:#38bdf8;">{{ session['admin_area'] }}</span>】</h2>
-    <a href="/admin/logout">🚪 登出</a>
-</div>
+CRASH_MSG = "網站爆啦！趕快找你們樓長"
 
-<!-- 📢 離宿注意事項編輯區 -->
-<div class="card">
-    <h3>📢 編輯離宿辦理注意事項 ({{ session['admin_area'] }})</h3>
-    <p style="color: #64748b; font-size: 12.5px; margin-top: 4px; margin-bottom: 8px;">
-        當學生切換到此樓層時，將即時顯示此公告（支援自動換行）：
-    </p>
-    <textarea id="announcementInput" rows="3" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13.5px; font-family: inherit; line-height: 1.5;">{{ announcement_content }}</textarea>
-    <div style="margin-top: 8px; text-align: right;">
-        <button class="btn btn-green" onclick="saveAnnouncement()">
-            💾 儲存注意事項
-        </button>
-    </div>
-</div>
 
-<!-- 📅 日期分頁行事曆檢視 -->
-<div class="card">
-    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
-        <h3 style="margin: 0; border: none; padding: 0;">📅 檢查時段行事曆 ({{ session['admin_area'] }})</h3>
-        <label style="font-size: 12.5px; font-weight: normal; cursor: pointer; color: #475569; display: inline-flex; align-items: center; gap: 4px;">
-            <input type="checkbox" id="toggleEmptySlots" onchange="initAdminScheduleTabs()" checked> 隱藏無人預約時段
-        </label>
-    </div>
-    
-    <!-- 日期切換 Tab 標籤 -->
-    <div id="admin_date_tabs" style="display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; margin-bottom: 10px;"></div>
+def get_db_connection():
+    """建立並回傳 PostgreSQL 資料庫連線"""
+    if not DATABASE_URL:
+        raise RuntimeError("尚未設定 DATABASE_URL 環境變數！")
+    return psycopg2.connect(DATABASE_URL, sslmode="require")
 
-    <!-- 時間軸排程列表 -->
-    <div id="admin_schedule_container" style="display: flex; flex-direction: column; gap: 8px;">
-        {% for slot_time, st_list in schedule_data.items() %}
-            {% set has_st = (st_list|length > 0) %}
-            <div class="timeline-row {% if not has_st %}is-empty-slot{% endif %}" 
-                 data-time="{{ slot_time }}"
-                 style="display: flex; flex-wrap: wrap; align-items: center; background: {% if has_st %}#fff{% else %}#f8fafc{% endif %}; border: 1px solid {% if has_st %}#bbf7d0{% else %}#e2e8f0{% endif %}; border-left: 5px solid {% if has_st %}#22c55e{% else %}#cbd5e1{% endif %}; border-radius: 6px; padding: 10px 12px; gap: 10px;">
-                
-                <!-- 時間欄位 -->
-                <div style="min-width: 110px; font-weight: bold; font-size: 14.5px; color: #1e293b;">
-                    ⏰ {{ slot_time }}
-                    <div style="font-size: 11px; color: #64748b; font-weight: normal;">預約：{{ st_list|length }} 人</div>
-                </div>
 
-                <!-- 學生清單 -->
-                <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-                    {% if has_st %}
-                        {% for st in st_list %}
-                        <div style="display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 20px; font-size: 12.5px;">
-                            <span style="font-weight: bold; color: #0f172a;">{{ st.student_id }} {{ st.name }}</span>
-                            <span style="font-size: 10.5px; color: #475569; background: #e2e8f0; padding: 1px 5px; border-radius: 8px;">
-                                {% if st.priority == 1 %}第1次檢查{% elif st.priority == 2 %}第2次檢查{% else %}離宿檢查{% endif %}
-                            </span>
-                            <span style="font-size: 11px; color: #d97706;">{{ st.job }}</span>
-                            <select class="status-select {% if st.status == '合格' %}status-passed{% elif st.status == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
-                                    style="padding: 1px 4px; font-size: 11px;"
-                                    onchange="updateStudentStatus('{{ st.student_id }}', this.value)">
-                                <option value="未檢查" {% if st.status == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
-                                <option value="合格" {% if st.status == '合格' %}selected{% endif %}>✅ 合格</option>
-                                <option value="待複檢" {% if st.status == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
-                            </select>
-                        </div>
-                        {% endfor %}
-                    {% else %}
-                        <span style="color: #94a3b8; font-size: 12.5px;">尚無預約</span>
-                    {% endif %}
-                </div>
-            </div>
-        {% endfor %}
-    </div>
-</div>
+def resolve_slot_datetime(time_str, ref_date=None):
+    """
+    將 'M/D HH:MM' 轉為帶年份的 datetime，避免跨年時 12 月與 1 月順序錯亂。
+    若基準時間在下半年（10~12 月）而時段在 1~6 月，自動視為隔年。
+    """
+    if ref_date is None:
+        ref_date = datetime.now()
+    try:
+        date_part, clock_part = time_str.strip().split(" ")
+        month, day = map(int, date_part.split("/"))
+        hour, minute = map(int, clock_part.split(":"))
+        year = ref_date.year
+        if ref_date.month >= 10 and month <= 6:
+            year += 1
+        return datetime(year, month, day, hour, minute)
+    except Exception:
+        return datetime.max
 
-<!-- ⚙️ 時段配置面板 -->
-<div class="card">
-    <h3>⚙️ 時段配置面板 ({{ session['admin_area'] }})</h3>
-    
-    <!-- 新增單一時段 -->
-    <div style="margin-bottom: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 1px solid #e2e8f0;">
-        <label style="white-space: nowrap;">➕ 單一時段：</label>
-        <input type="date" id="newDateInput" required>
-        
-        <select id="newHourInput">
-            {% for h in range(7, 23) %}
-                {% set h_str = "%02d" | format(h) %}
-                <option value="{{ h_str }}">{{ h_str }} 點</option>
-            {% endfor %}
-        </select>
-        <select id="newMinuteInput">
-            <option value="00">00 分</option>
-            <option value="15">15 分</option>
-            <option value="30">30 分</option>
-            <option value="45">45 分</option>
-        </select>
-        
-        <label style="white-space: nowrap;">上限：</label>
-        <input type="number" id="maxLimit" value="3" style="width: 54px; text-align:center;">
-        <button class="btn btn-green" onclick="addSlot()">新增</button>
-    </div>
 
-    <!-- 批量產生時段 -->
-    <div style="background: #eef7ed; border: 1px solid #c3e6cb; padding: 12px; border-radius: 8px; margin-bottom: 12px;">
-        <h4 style="margin-top: 0; margin-bottom: 8px; color: #1e5631; font-size: 14px;">🤖 智慧批量自動產生時段</h4>
-        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
-                <label style="white-space: nowrap;">日期：</label>
-                <input type="date" id="batch_date">
-                <span style="font-size: 13px; color: #334155;">到</span>
-                <input type="date" id="batch_end_date">
-            </div>
+def init_db():
+    """初始化雲端資料庫與資料表結構"""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
-            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
-                <label style="white-space: nowrap;">開始：</label>
-                <select id="batch_start_hour">
-                    {% for h in range(7, 23) %}
-                        {% set h_str = "%02d" | format(h) %}
-                        <option value="{{ h_str }}" {% if h_str == '10' %}selected{% endif %}>{{ h_str }} 點</option>
-                    {% endfor %}
-                </select>
-                <select id="batch_start_minute">
-                    <option value="00" selected>00 分</option>
-                    <option value="15">15 分</option>
-                    <option value="30">30 分</option>
-                    <option value="45">45 分</option>
-                </select>
-            </div>
+        # 1. 建立開放時段資料表
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS slots (
+                id SERIAL PRIMARY KEY,
+                time_str TEXT,
+                max_limit INTEGER,
+                area TEXT,
+                UNIQUE(time_str, area)
+            )
+        """)
 
-            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
-                <label style="white-space: nowrap;">結束：</label>
-                <select id="batch_end_hour">
-                    {% for h in range(7, 23) %}
-                        {% set h_str = "%02d" | format(h) %}
-                        <option value="{{ h_str }}" {% if h_str == '21' %}selected{% endif %}>{{ h_str }} 點</option>
-                    {% endfor %}
-                </select>
-                <select id="batch_end_minute">
-                    <option value="00" selected>00 分</option>
-                    <option value="15">15 分</option>
-                    <option value="30">30 分</option>
-                    <option value="45">45 分</option>
-                </select>
-            </div>
+        # 2. 建立學生預約紀錄資料表
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS records (
+                id SERIAL PRIMARY KEY,
+                student_id TEXT UNIQUE,
+                name TEXT,
+                job TEXT,
+                time1 TEXT,
+                time2 TEXT,
+                time3 TEXT,
+                note TEXT,
+                area TEXT
+            )
+        """)
 
-            <div style="display: flex; align-items: center; gap: 4px;">
-                <label style="white-space: nowrap;">間隔：</label>
-                <select id="batch_interval">
-                    <option value="15">15分</option>
-                    <option value="30" selected>30分</option>
-                    <option value="45">45分</option>
-                    <option value="60">60分</option>
-                </select>
-            </div>
-            <div style="display: flex; align-items: center; gap: 4px;">
-                <label style="white-space: nowrap;">上限：</label>
-                <input type="number" id="batch_limit" value="3" min="1" style="width: 50px; text-align:center;">
-            </div>
-            <button class="btn btn-green batch-submit-btn" onclick="submitBatchSlots()" style="background: #218838; margin-left: auto;">
-                ⚡ 批量上架
-            </button>
+        # 自動升級：為 records 表檢查並補上 status 欄位
+        cursor.execute("""
+            DO $$ 
+            BEGIN 
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name='records' AND column_name='status'
+                ) THEN 
+                    ALTER TABLE records ADD COLUMN status TEXT DEFAULT '未檢查'; 
+                END IF; 
+            END $$;
+        """)
+
+        # 自動升級：為 records 表檢查並補上 admin_note 欄位（樓長/幹部備註）
+        cursor.execute("""
+            DO $$ 
+            BEGIN 
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name='records' AND column_name='admin_note'
+                ) THEN 
+                    ALTER TABLE records ADD COLUMN admin_note TEXT DEFAULT ''; 
+                END IF; 
+            END $$;
+        """)
+
+        # 3. 建立離宿注意事項/公告資料表
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS announcements (
+                area TEXT PRIMARY KEY,
+                content TEXT
+            )
+        """)
+
+        conn.commit()
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+if DATABASE_URL:
+    init_db()
+
+
+# ----------------- 🚨 全站錯誤處理器 -----------------
+
+
+@app.errorhandler(404)
+def handle_404(e):
+    if request.path.startswith("/admin/") or request.is_json:
+        return jsonify({"status": "error", "message": CRASH_MSG}), 404
+    return f"""
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <div style="max-width:420px; margin:80px auto; padding:24px; text-align:center; font-family:sans-serif; border:2px solid #fca5a5; border-radius:12px; background:#fef2f2; color:#991b1b;">
+            <h2 style="margin:0;">💥 {CRASH_MSG}</h2>
         </div>
-    </div>
+    """, 404
 
-    <!-- 批量刪除控制列 -->
-    <div style="margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
-        <button class="btn btn-red" onclick="deleteSelectedSlots()" style="background: #e74c3c;">
-            🗑️ 刪除選取時段
-        </button>
-        <span style="color: #64748b; font-size: 12px; line-height: 1.4;">（可勾選批量刪除；切換日期時會保留已勾選項目）</span>
-    </div>
 
-    <!-- 日期快速篩選標籤列（單排橫向滑動） -->
-    <div id="slot_config_date_tabs" style="display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; margin-bottom: 10px;"></div>
-    
-    <!-- 時段列表加上橫向滑動包裹容器 -->
-    <div class="table-responsive">
-        <table class="slot-config-table" style="min-width: 550px;">
-            <thead>
-                <tr>
-                    <th style="width: 40px; text-align: center;">
-                        <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this)" class="chk-box">
-                    </th>
-                    <th>開放時段</th>
-                    <th>預約 / 名額上限</th>
-                    <th>區域</th>
-                    <th>操作</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in slots_data %}
-                    {% set row_area = row[2] if row[2] is string else row[3] %}
-                    {% set row_time = row[0] if row[0] is string else row[1] %}
-                    {% set row_limit = row[1] if row[1] is integer else row[2] %}
-                    
-                    {% if row_area == session['admin_area'] %}
-                    <tr class="slot-config-row" data-slot-time="{{ row_time }}">
-                        <td style="text-align: center;">
-                            <input type="checkbox" name="slot_select" value="{{ row_time }}" class="chk-box">
-                        </td>
-                        <td><b>{{ row_time }}</b></td>
-                        <td>
-                            {% set key = session['admin_area'] ~ '_' ~ row_time %}
-                            <div class="slot-edit-box">
-                                <b>{{ slot_counts[key] if key in slot_counts else 0 }}</b> / 
-                                <input type="number" id="limit_{{ loop.index }}" value="{{ row_limit }}" min="1" style="width: 45px; padding: 2px 4px; text-align: center;"> 人
-                                <button class="btn btn-green" onclick="updateSlotLimit('{{ row_time }}', 'limit_{{ loop.index }}')" style="padding: 3px 8px; font-size: 11px;">儲存</button>
-                            </div>
-                        </td>
-                        <td><span style="color: #1890ff; font-weight: bold;">{{ row_area }}</span></td>
-                        <td>
-                            <button class="btn btn-red" onclick="deleteSlot('{{ row_time }}')" style="padding: 3px 8px; font-size: 11px;">刪除</button>
-                        </td>
-                    </tr>
-                    {% endif %}
-                {% else %}
-                <tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 15px;">尚無設定時段</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- 📋 學生預約名冊總覽 -->
-<div class="card">
-    <h3>📋 學生預約名冊總覽 ({{ session['admin_area'] }})</h3>
-    <div class="records-action-bar" style="margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-        <button class="btn btn-red" onclick="clearDatabase()" style="font-size:12.5px;">💥 清空本區預約</button>
-        <a href="/admin/export/redirect" target="_blank" class="btn btn-sheets" style="font-size:12.5px;">
-            📊 檢視 Google 試算表
-        </a>
-    </div>
-    
-    <!-- 學生名冊加上橫向滑動包裹容器 -->
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr>
-                    <th style="width: 45px;">ID</th>
-                    <th style="width: 175px;">操作</th>
-                    <th style="width: 85px;">房號床位</th>
-                    <th style="width: 80px;">姓名</th>
-                    <th style="width: 120px; color: #d63031;">負責空間</th>
-                    <th style="min-width: 100px;">第1次檢查</th>
-                    <th style="min-width: 100px;">第2次檢查</th>
-                    <th style="min-width: 100px;">離宿檢查</th>
-                    <th style="min-width: 120px;">學生備註</th>
-                    <th style="width: 140px; color: #1d4ed8;">幹部備註</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in records %}
-                <tr>
-                    <td>{{ row['id'] }}</td>
-                    <td>
-                        <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
-                            <select class="status-select {% if row['status'] == '合格' %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
-                                    onchange="updateStudentStatus('{{ row['student_id'] }}', this.value)">
-                                <option value="未檢查" {% if row['status'] == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
-                                <option value="合格" {% if row['status'] == '合格' %}selected{% endif %}>✅ 合格</option>
-                                <option value="待複檢" {% if row['status'] == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
-                            </select>
-                            <button class="btn" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" data-t1="{{ row['time1'] }}" data-t2="{{ row['time2'] }}" data-t3="{{ row['time3'] }}" data-admin-note="{{ row['admin_note'] }}" onclick="openEditTimeModalFromBtn(this)" style="background: #3b82f6; color: white; padding: 4px 7px; font-size: 11.5px;">✏️ 編輯</button>
-                            <button class="btn btn-red" onclick="deleteStudent('{{ row['student_id'] }}', '{{ row['name'] }}')" style="padding: 4px 7px; font-size: 11.5px;">刪除</button>
-                        </div>
-                    </td>
-                    <td><b>{{ row['student_id'] }}</b></td>
-                    <td>{{ row['name'] }}</td>
-                    <td style="color: #d63031; font-weight: bold;">{{ row['job'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time1'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time2'] }}</td>
-                    <td style="background: #f8fafc;">{{ row['time3'] }}</td>
-                    <td style="color:#64748b; font-size: 12.5px; max-width: 160px; white-space: normal;">{{ row['note'] }}</td>
-                    <td style="color:#1e3a8a; font-size: 12.5px; max-width: 180px; white-space: normal; background: #eff6ff;">{{ row['admin_note'] }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="10" style="text-align: center; color: #94a3b8; padding: 25px;">目前尚無預約紀錄</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- ✏️ 更改預約時間與備註置中彈窗 -->
-<div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
-    <div style="background: #fff; width: 100%; max-width: 400px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
-            <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯時間與備註</h3>
-            <button type="button" onclick="closeEditTimeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
+@app.errorhandler(Exception)
+def handle_any_exception(e):
+    if request.path.startswith("/admin/") or request.is_json:
+        return jsonify({"status": "error", "message": CRASH_MSG}), 500
+    return f"""
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <div style="max-width:420px; margin:80px auto; padding:24px; text-align:center; font-family:sans-serif; border:2px solid #fca5a5; border-radius:12px; background:#fef2f2; color:#991b1b;">
+            <h2 style="margin:0;">💥 {CRASH_MSG}</h2>
         </div>
+    """, 500
 
-        <input type="hidden" id="editModalStudentId">
 
-        <div style="display: flex; flex-direction: column; gap: 12px;">
-            <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">1️⃣ 第1次檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d1" onchange="syncModalTimeOptions(1)"></select>
-                    <select id="edit_t1"></select>
-                </div>
-            </div>
+# ----------------- 🎯 前台學生預約路由 -----------------
 
-            <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">2️⃣ 第2次檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d2" onchange="syncModalTimeOptions(2)"></select>
-                    <select id="edit_t2"></select>
-                </div>
-            </div>
 
-            <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">3️⃣ 離宿檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d3" onchange="syncModalTimeOptions(3)"></select>
-                    <select id="edit_t3"></select>
-                </div>
-            </div>
+@app.route("/")
+def index():
+    """預約首頁"""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
-            <div style="background: #eff6ff; padding: 10px; border-radius: 8px; border: 1px solid #bfdbfe;">
-                <div style="font-weight: bold; font-size: 13px; color: #1e3a8a; margin-bottom: 6px;">📝 幹部備註</div>
-                <textarea id="editAdminNoteInput" rows="2" style="width: 100%; padding: 6px 8px; border: 1px solid #93c5fd; border-radius: 6px; font-size: 13px; font-family: inherit;"></textarea>
-            </div>
+        cursor.execute("SELECT time_str, max_limit, area FROM slots")
+        raw_slots = cursor.fetchall()
+        slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
+
+        cursor.execute("SELECT area, time1, time2, time3 FROM records")
+        records = cursor.fetchall()
+
+        slot_counts = {}
+        for r in records:
+            area_val = r[0]
+            for t in [r[1], r[2], r[3]]:
+                if t:
+                    key = f"{area_val}_{t}"
+                    slot_counts[key] = slot_counts.get(key, 0) + 1
+
+        return render_template("index.html", slots_data=slots_data, slot_counts=slot_counts)
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/get_announcement")
+def get_announcement():
+    """API: 取得特定樓層的離宿注意事項"""
+    area = request.args.get("area", "").strip()
+    if not area:
+        return jsonify({"content": ""})
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT content FROM announcements WHERE area = %s", (area,))
+        row = cursor.fetchone()
+
+        default_text = "1. 請確實清空個人物品與寢室垃圾。\n2. 離宿前請將個人負責打掃空間清理乾淨。\n3. 請於預約時段準時於寢室等候幹部檢查。"
+        content = row[0] if row and row[0] else default_text
+        return jsonify({"content": content})
+    except Exception:
+        return jsonify({"content": "", "error": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/get_occupied_beds")
+def get_occupied_beds():
+    """API: 取得已被預約的床位或打掃負責區域"""
+    area = request.args.get("area", "").strip()
+    room_no = request.args.get("room_no", "").strip()
+
+    if not area:
+        return jsonify({"occupied": [], "occupied_jobs": []})
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        if room_no:
+            cursor.execute("SELECT job FROM records WHERE area = %s AND student_id LIKE %s", (area, f"{room_no}%"))
+            raw_jobs = [r[0] for r in cursor.fetchall()]
+
+            occupied_jobs = []
+            for job_str in raw_jobs:
+                if job_str:
+                    parts = [p.strip() for p in job_str.split("+")]
+                    occupied_jobs.extend(parts)
+
+            return jsonify({"occupied": [], "occupied_jobs": occupied_jobs})
+        else:
+            cursor.execute("SELECT student_id FROM records WHERE area = %s", (area,))
+            occupied_beds = [r[0] for r in cursor.fetchall()]
+            return jsonify({"occupied": occupied_beds, "occupied_jobs": []})
+
+    except Exception:
+        return jsonify({"occupied": [], "occupied_jobs": [], "error": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/submit", methods=["POST"])
+def submit():
+    """處理學生預約表單送出"""
+    data = request.get_json() or {}
+    area = data.get("area")
+    student_id = data.get("student_id")
+    name = data.get("name")
+    job = data.get("job")
+    times = data.get("times", [])
+    note = data.get("note", "")
+
+    if not area or not student_id or not name or not job or len(times) != 3:
+        return jsonify({"status": "error", "message": "❌ 資料填寫不完整，請重新確認！"})
+
+    dates = []
+    for t in times:
+        if not t:
+            continue
+        date_part = t.strip().split()[0]
+        dates.append(date_part)
+
+    if len(set(dates)) < 3:
+        return jsonify({"status": "error", "message": "❌ 規定：優先時段 1、2、3 必須分屬不同天，不可選擇同一天的時段！"})
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            INSERT INTO records (student_id, name, job, time1, time2, time3, note, area, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, '未檢查')
+        """, (student_id, name, job, times[0], times[1], times[2], note, area))
+
+        conn.commit()
+        return jsonify({"status": "success", "message": f"🎉 預約成功！\n同學 {name}（床位 {student_id}）已完成登記。"})
+    except psycopg2.errors.UniqueViolation:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": "❌ 預約失敗！該房號床位已經被登記過了。"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/query_booking", methods=["POST"])
+def query_booking():
+    """前台功能：學生輸入房號床號查詢自己的預約紀錄與檢查狀態"""
+    data = request.get_json() or {}
+    area = data.get("area", "").strip()
+    student_id = data.get("student_id", "").strip()
+
+    if not area or not student_id:
+        return jsonify({"status": "error", "message": "請選擇樓層並輸入完整的房號床位！"})
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+        cursor.execute("""
+            SELECT student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, '') as admin_note, COALESCE(status, '未檢查') as status
+            FROM records
+            WHERE area = %s AND UPPER(student_id) = UPPER(%s)
+        """, (area, student_id))
+        record = cursor.fetchone()
+
+        if not record:
+            return jsonify({"status": "not_found", "message": f"查無【{area} {student_id}】的預約紀錄，請確認輸入是否正確。"})
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "student_id": record["student_id"],
+                "name": record["name"],
+                "job": record["job"],
+                "time1": record["time1"],
+                "time2": record["time2"],
+                "time3": record["time3"],
+                "note": record["note"] or "無",
+                "admin_note": record["admin_note"] or "",
+                "check_status": record["status"]
+            }
+        })
+    except Exception:
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+# ----------------- 👑 後台管理員路由 -----------------
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    """後台登入"""
+    if request.method == "POST":
+        area = request.form.get("area", "").strip()
+        password = request.form.get("password", "").strip()
+
+        floor_digits = "".join([char for char in area if char.isdigit()])
+        expected_floor_password = floor_digits * 3 if floor_digits else ""
+
+        is_master_valid = bool(ADMIN_MASTER_PASSWORD and password == ADMIN_MASTER_PASSWORD)
+        is_floor_valid = bool(expected_floor_password and password == expected_floor_password)
+
+        if is_master_valid or is_floor_valid:
+            session["admin_logged_in"] = True
+            session["admin_area"] = area
+            return redirect(url_for("admin_dashboard"))
+        else:
+            return "<h3>❌ 密碼錯誤或分區不正確！請按上一頁重新輸入。</h3>"
+
+    return """
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>管理後台登入</title>
+        <div style="max-width:350px; margin:80px auto; padding:25px; border:1px solid #ddd; border-radius:8px; font-family:sans-serif;">
+            <h2 style="text-align:center;">👑 樓長後台登入</h2>
+            <form method="POST">
+                <p>管理樓層：<br>
+                <select name="area" style="width:100%; padding:8px;">
+                    <option value="國際3樓">國際3樓</option>
+                    <option value="國際5樓">國際5樓</option>
+                    <option value="國際6樓">國際6樓</option>
+                    <option value="國際7樓">國際7樓</option>
+                    <option value="國際8樓">國際8樓</option>
+                </select></p>
+                <p>管理後台密碼：<br>
+                <input type="password" name="password" required style="width:100%; padding:8px; box-sizing:border-box;"></p>
+                <button type="submit" style="width:100%; padding:10px; background:#34495e; color:white; border:none; cursor:pointer; font-weight:bold;">進入後台</button>
+            </form>
         </div>
+    """
 
-        <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 16px;">
-            <button type="button" class="btn" onclick="closeEditTimeModal()" style="background: #e2e8f0; color: #334155; padding: 10px;">取消</button>
-            <button type="button" class="btn btn-green" onclick="submitEditTimeModal()" style="padding: 10px; font-size: 14px;">💾 儲存變更</button>
-        </div>
-    </div>
-</div>
 
-<!-- ⏳ 處理中遮罩 -->
-<div id="loadingOverlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 10000; align-items: center; justify-content: center; padding: 16px;">
-    <div style="background: #ffffff; padding: 18px 24px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: flex; align-items: center; gap: 12px; max-width: 300px;">
-        <div style="width: 22px; height: 22px; border: 3px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spinLoading 0.8s linear infinite; flex-shrink: 0;"></div>
-        <div id="loadingText" style="font-size: 14px; font-weight: bold; color: #1e293b;">稍等一下，處理中...</div>
-    </div>
-</div>
+@app.route("/admin")
+@app.route("/admin/dashboard")
+def admin_dashboard():
+    """管理員後台主面板"""
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
 
-<script>
-    function showLoading(msg = "稍等一下，處理中...") {
-        const overlay = document.getElementById("loadingOverlay");
-        const textEl = document.getElementById("loadingText");
-        if (textEl) textEl.innerText = msg;
-        if (overlay) overlay.style.display = "flex";
-    }
+    current_admin_area = session.get("admin_area")
 
-    function hideLoading() {
-        const overlay = document.getElementById("loadingOverlay");
-        if (overlay) overlay.style.display = "none";
-    }
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(cursor_factory=DictCursor)
 
-    function updateStudentStatus(student_id, new_status, isRetry = false) {
-        showLoading("稍等一下，正在更新狀態...");
-        fetch("/admin/update_status", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ student_id: student_id, status: new_status })
-        })
-        .then(async res => {
-            const text = await res.text();
-            try {
-                return JSON.parse(text);
-            } catch {
-                throw new Error(`伺服器回應異常（HTTP ${res.status}），請重新登入後台再試`);
+        cursor.execute("SELECT time_str, max_limit, area FROM slots")
+        raw_slots = [list(row) for row in cursor.fetchall()]
+        slots_data = sorted(raw_slots, key=lambda r: resolve_slot_datetime(r[0]))
+
+        cursor.execute("""
+            SELECT id, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, '') as admin_note, COALESCE(status, '未檢查') as status
+            FROM records 
+            WHERE area = %s 
+            ORDER BY student_id ASC
+        """, (current_admin_area,))
+        records = cursor.fetchall()
+
+        cursor.execute("SELECT area, time1, time2, time3 FROM records")
+        all_records_for_count = cursor.fetchall()
+        slot_counts = {}
+        for r in all_records_for_count:
+            area_val = r["area"]
+            for t in [r["time1"], r["time2"], r["time3"]]:
+                if t:
+                    key = f"{area_val}_{t}"
+                    slot_counts[key] = slot_counts.get(key, 0) + 1
+
+        cursor.execute("SELECT content FROM announcements WHERE area = %s", (current_admin_area,))
+        ann_row = cursor.fetchone()
+        default_text = "1. 請確實清空個人物品與寢室垃圾。\n2. 離宿前請將個人負責打掃空間清理乾淨。\n3. 請於預約時段準時於寢室等候幹部檢查。"
+        announcement_content = ann_row["content"] if ann_row and ann_row["content"] else default_text
+
+        schedule_data = {}
+        for slot in slots_data:
+            if slot[2] == current_admin_area:
+                schedule_data[slot[0]] = []
+
+        for r in records:
+            student_info = {
+                "student_id": r["student_id"],
+                "name": r["name"],
+                "job": r["job"],
+                "status": r["status"]
             }
+            for idx, t in enumerate([r["time1"], r["time2"], r["time3"]], start=1):
+                if t in schedule_data:
+                    schedule_data[t].append({**student_info, "priority": idx})
+
+        return render_template(
+            "admin.html",
+            slots_data=slots_data,
+            slot_counts=slot_counts,
+            records=records,
+            announcement_content=announcement_content,
+            schedule_data=schedule_data
+        )
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/admin/update_status", methods=["POST"])
+def update_status():
+    """後台功能：即時更新檢查狀態"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    student_id = (data.get("student_id") or "").strip()
+    new_status = (data.get("status") or "").strip()
+    current_admin_area = session.get("admin_area")
+
+    if not student_id or not new_status:
+        return jsonify({"status": "error", "message": "參數不完整！"})
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE records 
+            SET status = %s 
+            WHERE area = %s AND student_id = %s
+        """, (new_status, current_admin_area, student_id))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"狀態已更新為：{new_status}"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/admin/update_student_times", methods=["POST"])
+def update_student_times():
+    """後台功能：樓長手動更改學生的三個檢查時段與幹部備註"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    student_id = (data.get("student_id") or "").strip()
+    time1 = (data.get("time1") or "").strip()
+    time2 = (data.get("time2") or "").strip()
+    time3 = (data.get("time3") or "").strip()
+    admin_note = (data.get("admin_note") or "").strip()
+    current_admin_area = session.get("admin_area")
+
+    if not student_id or not time1 or not time2 or not time3:
+        return jsonify({"status": "error", "message": "❌ 三個檢查時段皆不可為空！"})
+
+    if len({time1, time2, time3}) < 3:
+        return jsonify({"status": "error", "message": "❌ 三個檢查時段不可重複選擇同一個時間！"})
+
+    sorted_times = sorted([time1, time2, time3], key=lambda t: resolve_slot_datetime(t))
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE records
+            SET time1 = %s, time2 = %s, time3 = %s, admin_note = %s
+            WHERE area = %s AND student_id = %s
+        """, (sorted_times[0], sorted_times[1], sorted_times[2], admin_note, current_admin_area, student_id))
+        conn.commit()
+        return jsonify({
+            "status": "success",
+            "message": f"✅ 已更新【{student_id}】的預約時段與備註：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
         })
-        .then(data => {
-            if (data.status === "success") {
-                window.location.reload();
-            } else {
-                hideLoading();
-                alert("❌ 更新失敗：" + data.message);
-            }
-        })
-        .catch(err => {
-            if (!isRetry) {
-                setTimeout(() => updateStudentStatus(student_id, new_status, true), 800);
-                return;
-            }
-            hideLoading();
-            alert("❌ 狀態更新失敗：" + err.message);
-        });
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/admin/update_announcement", methods=["POST"])
+def update_announcement():
+    """後台功能：儲存/更新當前樓層的離宿注意事項"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    content = data.get("content", "").strip()
+    current_admin_area = session.get("admin_area")
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO announcements (area, content)
+            VALUES (%s, %s)
+            ON CONFLICT (area) 
+            DO UPDATE SET content = EXCLUDED.content
+        """, (current_admin_area, content))
+
+        conn.commit()
+        return jsonify({"status": "success", "message": "✅ 離宿注意事項已成功儲存！前台已即時套用。"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/admin/export/redirect")
+def admin_export_redirect():
+    """【功能】一鍵跳轉到樓長專屬的 Google 試算表"""
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+
+    current_admin_area = session.get("admin_area")
+    sheets_urls = {
+        "國際3樓": "https://docs.google.com/spreadsheets/d/1f4Av2caVDeo7wcC5RFooKhoe5OzLSD0PV3YTerKaQpg/edit?usp=sharing",
+        "國際5樓": "https://docs.google.com/spreadsheets/d/1oYne8tMUBT86GKVxwzevtiYJvcW7F_AxnUIN5Ancy4M/edit?usp=sharing",
+        "國際6樓": "https://docs.google.com/spreadsheets/d/1a7Vy0xrVqDUINTbeSOUweAjvILHfOZJJ_tatjNK0L78/edit?usp=sharing",
+        "國際7樓": "https://docs.google.com/spreadsheets/d/19v8gNR_l_pyHnkO4zpGp9cyJOeNkXEhSw5PI-75i6Wo/edit?usp=sharing",
+        "國際8樓": "https://docs.google.com/spreadsheets/d/19Cda8WBUhtgCFXu8GdA6B-ovPNSZimOXp5CAGmsKQ40/edit?usp=sharing",
     }
+    target_url = sheets_urls.get(current_admin_area, "https://docs.google.com/spreadsheets")
+    return redirect(target_url)
 
-    const ALL_AREA_SLOTS = [
-        {% for s in slots_data %}
-            {% set s_time = s[0] if s[0] is string else s[1] %}
-            {% set s_area = s[2] if s[2] is string else s[3] %}
-            {% if s_area == session['admin_area'] %}
-                "{{ s_time }}",
-            {% endif %}
-        {% endfor %}
-    ];
 
-    function getGroupedSlots(extraSlots = []) {
-        const merged = [...ALL_AREA_SLOTS];
-        extraSlots.forEach(s => {
-            if (s && !merged.includes(s)) merged.push(s);
-        });
-        const map = new Map();
-        merged.forEach(full => {
-            const parts = full.trim().split(" ");
-            if (parts.length < 2) return;
-            const d = parts[0];
-            const clock = parts[1];
-            if (!map.has(d)) map.set(d, []);
-            if (!map.get(d).includes(clock)) map.get(d).push(clock);
-        });
-        return map;
-    }
+@app.route("/admin/export/csv")
+def export_csv():
+    """【隱藏 API 接口】供 Google 試算表自動調用更新資料"""
+    token = request.args.get("token", "")
+    if not EXPORT_TOKEN or token != EXPORT_TOKEN:
+        return f"<h3>💥 {CRASH_MSG}</h3>", 403
 
-    let currentGroupedSlots = new Map();
+    target_area = request.args.get("area", "").strip()
 
-    function openEditTimeModalFromBtn(btn) {
-        openEditTimeModal(
-            btn.getAttribute("data-student-id"),
-            btn.getAttribute("data-name"),
-            btn.getAttribute("data-t1"),
-            btn.getAttribute("data-t2"),
-            btn.getAttribute("data-t3"),
-            btn.getAttribute("data-admin-note") || ""
-        );
-    }
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
-    function openEditTimeModal(studentId, name, t1, t2, t3, adminNote = "") {
-        document.getElementById("editModalStudentId").value = studentId;
-        document.getElementById("editModalTitle").innerText = `✏️ 編輯時間與備註 — ${studentId} ${name}`;
-        document.getElementById("editAdminNoteInput").value = adminNote;
-        currentGroupedSlots = getGroupedSlots([t1, t2, t3]);
+        if target_area:
+            cursor.execute("""
+                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, ''), COALESCE(status, '未檢查') 
+                FROM records 
+                WHERE area = %s
+                ORDER BY student_id ASC
+            """, (target_area,))
+        else:
+            cursor.execute("""
+                SELECT area, student_id, name, job, time1, time2, time3, note, COALESCE(admin_note, ''), COALESCE(status, '未檢查') 
+                FROM records 
+                ORDER BY area ASC, student_id ASC
+            """)
 
-        [t1, t2, t3].forEach((val, idx) => {
-            const num = idx + 1;
-            const dateSel = document.getElementById(`edit_d${num}`);
-            const parts = (val || "").trim().split(" ");
-            const curDate = parts[0] || "";
-            const curClock = parts[1] || "";
+        records = cursor.fetchall()
 
-            dateSel.innerHTML = "";
-            currentGroupedSlots.forEach((_, d) => {
-                const opt = document.createElement("option");
-                opt.value = d;
-                opt.innerText = d;
-                if (d === curDate) opt.selected = true;
-                dateSel.appendChild(opt);
-            });
+        si = StringIO()
+        cw = csv.writer(si)
+        cw.writerow(["管理樓層", "房號床位", "學生姓名", "負責工作", "優先時段1", "優先時段2", "優先時段3", "備註事項", "幹部備註", "檢查進度"])
 
-            syncModalTimeOptions(num, curClock);
-        });
+        for r in records:
+            cw.writerow([
+                r[0], r[1], r[2], r[3],
+                f" {r[4]}" if r[4] else "",
+                f" {r[5]}" if r[5] else "",
+                f" {r[6]}" if r[6] else "",
+                r[7], r[8], r[9]
+            ])
 
-        document.getElementById("editTimeModal").style.display = "flex";
-    }
+        csv_data = "\ufeff" + si.getvalue()
+        floor_digits = "".join([char for char in target_area if char.isdigit()])
+        safe_filename = f"dorm_records_floor_{floor_digits}.csv" if floor_digits else "dorm_records_all.csv"
 
-    function syncModalTimeOptions(num, preferredClock = "") {
-        const selectedDate = document.getElementById(`edit_d${num}`).value;
-        const timeSel = document.getElementById(`edit_t${num}`);
-        const clocks = currentGroupedSlots.get(selectedDate) || [];
+        return Response(
+            csv_data,
+            mimetype="text/csv",
+            headers={"Content-Disposition": f"attachment; filename={safe_filename}"}
+        )
+    except Exception:
+        return f"<h3>💥 {CRASH_MSG}</h3>", 500
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        timeSel.innerHTML = "";
-        clocks.forEach(c => {
-            const opt = document.createElement("option");
-            opt.value = c;
-            opt.innerText = c;
-            if (c === preferredClock) opt.selected = true;
-            timeSel.appendChild(opt);
-        });
-    }
 
-    function closeEditTimeModal() {
-        document.getElementById("editTimeModal").style.display = "none";
-    }
+@app.route("/admin/add_slot", methods=["POST"])
+def add_slot():
+    """後台功能：新增單一時段"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-    function submitEditTimeModal() {
-        const student_id = document.getElementById("editModalStudentId").value;
-        const time1 = `${document.getElementById("edit_d1").value} ${document.getElementById("edit_t1").value}`;
-        const time2 = `${document.getElementById("edit_d2").value} ${document.getElementById("edit_t2").value}`;
-        const time3 = `${document.getElementById("edit_d3").value} ${document.getElementById("edit_t3").value}`;
-        const admin_note = document.getElementById("editAdminNoteInput").value;
+    data = request.get_json() or {}
+    time_str = data.get("time_str", "").strip()
+    max_limit = int(data.get("max_limit", 3))
+    current_admin_area = session.get("admin_area")
 
-        showLoading("稍等一下，正在儲存變更...");
-        fetch("/admin/update_student_times", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ student_id, time1, time2, time3, admin_note })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            if (data.status === "success") {
-                showLoading("稍等一下，正在重新整理...");
-                window.location.reload();
-            }
-        })
-        .catch(() => {
-            hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
-        });
-    }
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO slots (time_str, max_limit, area) VALUES (%s, %s, %s)
+        """, (time_str, max_limit, current_admin_area))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"✅ 成功上架時段：【{time_str}】！"})
+    except psycopg2.errors.UniqueViolation:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": "❌ 該時段已經存在，請勿重複新增！"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-    function updateSlotLimit(time_str, input_id) {
-        const new_limit = document.getElementById(input_id).value;
-        if (!new_limit || parseInt(new_limit, 10) < 1) {
-            alert("❌ 名額上限必須至少為 1 人！");
-            return;
-        }
 
-        showLoading("稍等一下，正在更新名額...");
-        fetch("/admin/update_slot_limit", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ time_str: time_str, max_limit: parseInt(new_limit, 10) })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            if (data.status === "success") {
-                showLoading("稍等一下，正在重新整理...");
-                window.location.reload();
-            }
-        })
-        .catch(() => {
-            hideLoading();
-            alert("連線失敗，請檢查網路！");
-        });
-    }
+@app.route("/admin/batch_add_slots", methods=["POST"])
+def batch_add_slots():
+    """後台功能：支援日期區間批量自動生成開放時段（自動略過已存在的重複時段）"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-    function saveAnnouncement() {
-        const content = document.getElementById("announcementInput").value;
-        showLoading("稍等一下，正在儲存公告...");
-        fetch("/admin/update_announcement", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: content })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-        })
-        .catch(err => {
-            hideLoading();
-            alert("儲存失敗：" + err);
-        });
-    }
+    data = request.get_json() or {}
+    start_date_str = (data.get("start_date") or "").strip()
+    end_date_str = (data.get("end_date") or "").strip() or start_date_str
+    start_time_str = (data.get("start_time") or "").strip()
+    end_time_str = (data.get("end_time") or "").strip()
+    interval_mins = int(data.get("interval", 30))
+    max_limit = int(data.get("max_limit", 3))
+    current_admin_area = session.get("admin_area")
 
-    function addSlot() {
-        const dateVal = document.getElementById("newDateInput").value; 
-        const hourVal = document.getElementById("newHourInput").value; 
-        const minuteVal = document.getElementById("newMinuteInput").value; 
-        const max_limit = document.getElementById("maxLimit").value;
-        if (!dateVal) { alert("❌ 請選擇日期！"); return; }
-        
-        const dateParts = dateVal.split("-");
-        const time_str = `${parseInt(dateParts[1], 10)}/${parseInt(dateParts[2], 10)} ${hourVal}:${minuteVal}`;
-        
-        showLoading("稍等一下，正在新增時段...");
-        fetch("/admin/add_slot", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ time_str, max_limit })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            showLoading("稍等一下，正在重新整理...");
-            window.location.reload();
-        })
-        .catch(() => {
-            hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
-        });
-    }
+    if not start_date_str or not start_time_str or not end_time_str:
+        return jsonify({"status": "error", "message": "❌ 請完整填寫日期與時間範圍！"})
 
-    function submitBatchSlots() {
-        const start_date = document.getElementById('batch_date').value;
-        const end_date = document.getElementById('batch_end_date').value || start_date;
-        const start_hour = document.getElementById('batch_start_hour').value;
-        const start_minute = document.getElementById('batch_start_minute').value;
-        const end_hour = document.getElementById('batch_end_hour').value;
-        const end_minute = document.getElementById('batch_end_minute').value;
-        const interval = document.getElementById('batch_interval').value;
-        const max_limit = document.getElementById('batch_limit').value;
+    conn = None
+    cursor = None
+    try:
+        d_start = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        d_end = datetime.strptime(end_date_str, "%Y-%m-%d").date()
 
-        if (!start_date) {
-            alert('❌ 請選擇開始日期！');
-            return;
-        }
+        if d_start > d_end:
+            return jsonify({"status": "error", "message": "❌ 結束日期不能早於開始日期！"})
 
-        if (end_date < start_date) {
-            alert('❌ 結束日期不能早於開始日期！');
-            return;
-        }
+        sample_start = datetime.strptime(f"{start_date_str} {start_time_str}", "%Y-%m-%d %H:%M")
+        sample_end = datetime.strptime(f"{start_date_str} {end_time_str}", "%Y-%m-%d %H:%M")
+        if sample_start >= sample_end:
+            return jsonify({"status": "error", "message": "❌ 開始時間不能晚於或等於結束時間！"})
 
-        const start_time = `${start_hour}:${start_minute}`;
-        const end_time = `${end_hour}:${end_minute}`;
-        const dateLabel = (end_date !== start_date) ? `${start_date} 至 ${end_date}` : start_date;
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
-        if (!confirm(`確定要為目前分區於 ${dateLabel} 自動批量產生 ${start_time} 至 ${end_time}，每 ${interval} 分鐘一個開放時段嗎？`)) {
-            return;
-        }
+        curr_day = d_start
+        day_count = 0
+        success_count = 0
+        skip_count = 0
 
-        showLoading("稍等一下，正在批量產生時段...");
-        fetch('/admin/batch_add_slots', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                start_date: start_date,
-                end_date: end_date,
-                start_time: start_time,
-                end_time: end_time,
-                interval: parseInt(interval, 10),
-                max_limit: parseInt(max_limit, 10)
-            })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            if (data.status === 'success') {
-                showLoading("稍等一下，正在重新整理...");
-                window.location.reload(); 
-            }
-        })
-        .catch(() => {
-            hideLoading();
-            alert('系統發生連線錯誤！');
-        });
-    }
+        while curr_day <= d_end:
+            day_count += 1
+            day_str = curr_day.strftime("%Y-%m-%d")
+            curr_dt = datetime.strptime(f"{day_str} {start_time_str}", "%Y-%m-%d %H:%M")
+            day_end_dt = datetime.strptime(f"{day_str} {end_time_str}", "%Y-%m-%d %H:%M")
 
-    function toggleSelectAll(master) {
-        const rows = document.querySelectorAll('.slot-config-row');
-        rows.forEach(row => {
-            if (row.style.display !== 'none') {
-                const cb = row.querySelector('input[name="slot_select"]');
-                if (cb) cb.checked = master.checked;
-            }
-        });
-    }
+            while curr_dt <= day_end_dt:
+                formatted_time = f"{curr_dt.month}/{curr_dt.day} {curr_dt.strftime('%H:%M')}"
 
-    function deleteSelectedSlots() {
-        const checkboxes = document.getElementsByName('slot_select');
-        const selectedTimes = [];
-        for (let i = 0; i < checkboxes.length; i++) {
-            if (checkboxes[i].checked) {
-                selectedTimes.push(checkboxes[i].value);
-            }
-        }
-        if (selectedTimes.length === 0) {
-            alert('❌ 請先勾選您想要刪除的時間段！');
-            return;
-        }
-        if (!confirm(`⚠️ 確定要一鍵刪除這 ${selectedTimes.length} 個選取的開放時段嗎？`)) return;
+                cursor.execute("""
+                    INSERT INTO slots (time_str, max_limit, area) 
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (time_str, area) DO NOTHING
+                """, (formatted_time, max_limit, current_admin_area))
 
-        showLoading("稍等一下，正在刪除選取時段...");
-        fetch('/admin/delete_slots_batch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ times: selectedTimes })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            if (data.status === 'success') {
-                showLoading("稍等一下，正在重新整理...");
-                window.location.reload();
-            }
-        })
-        .catch(() => {
-            hideLoading();
-            alert('一鍵刪除時發生連線錯誤！');
-        });
-    }
+                if cursor.rowcount == 1:
+                    success_count += 1
+                else:
+                    skip_count += 1
 
-    function deleteSlot(time_str) {
-        if(!confirm(`確定要刪除【${time_str}】此時段嗎？`)) return;
-        showLoading("稍等一下，正在刪除時段...");
-        fetch("/admin/delete_slot", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ time_str })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            showLoading("稍等一下，正在重新整理...");
-            window.location.reload();
-        })
-        .catch(() => {
-            hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
-        });
-    }
+                curr_dt += timedelta(minutes=interval_mins)
 
-    function deleteStudent(student_id, name) {
-        if(!confirm(`確定要刪除【${student_id} ${name}】同學的預約紀錄嗎？`)) return;
-        showLoading("稍等一下，正在刪除紀錄...");
-        fetch("/admin/delete_student", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ student_id: student_id })
-        })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            if(data.status === "success") {
-                showLoading("稍等一下，正在重新整理...");
-                window.location.reload();
-            }
-        })
-        .catch(() => {
-            hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
-        });
-    }
+            curr_day += timedelta(days=1)
 
-    function clearDatabase() {
-        if(!confirm("⚠️ 確定要全數清空目前分區的所有學生登記紀錄嗎？此操作無法復原！")) return;
-        showLoading("稍等一下，正在清空預約紀錄...");
-        fetch("/admin/clear", { method: "POST" })
-        .then(res => res.json())
-        .then(data => {
-            hideLoading();
-            alert(data.message);
-            showLoading("稍等一下，正在重新整理...");
-            window.location.reload();
-        })
-        .catch(() => {
-            hideLoading();
-            alert("❌ 連線失敗，請稍後再試！");
-        });
-    }
+        conn.commit()
 
-    let currentSelectedDate = "";
+        msg = f"🎉 批量上架完成（共 {day_count} 天）！成功新增 {success_count} 個新時段。"
+        if skip_count > 0:
+            msg += f"（有 {skip_count} 個已存在的時段已自動略過）"
 
-    function initAdminScheduleTabs() {
-        const tabsContainer = document.getElementById("admin_date_tabs");
-        const scheduleContainer = document.getElementById("admin_schedule_container");
-        if (!tabsContainer || !scheduleContainer) return;
+        return jsonify({"status": "success", "message": msg})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        tabsContainer.innerHTML = "";
 
-        const oldEmptyMsg = document.getElementById("noBookedDatesMsg");
-        if (oldEmptyMsg) oldEmptyMsg.remove();
+@app.route("/admin/delete_slots_batch", methods=["POST"])
+def delete_slots_batch():
+    """後台功能：一鍵刪除勾選的多個時段"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-        const toggleEl = document.getElementById("toggleEmptySlots");
-        const hideEmpty = toggleEl ? toggleEl.checked : true;
+    data = request.get_json() or {}
+    times_to_delete = data.get("times", [])
+    current_admin_area = session.get("admin_area")
 
-        const rows = document.querySelectorAll(".timeline-row");
-        const dateMap = new Map();
+    if not times_to_delete:
+        return jsonify({"status": "error", "message": "❌ 沒有選擇任何時段！"})
 
-        rows.forEach(r => {
-            const fullTime = r.getAttribute("data-time");
-            if (fullTime && fullTime.includes(" ")) {
-                const d = fullTime.split(" ")[0];
-                const isEmptySlot = r.classList.contains("is-empty-slot");
-                r.setAttribute("data-date", d);
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            DELETE FROM slots 
+            WHERE area = %s AND time_str = ANY(%s)
+        """, (current_admin_area, times_to_delete))
 
-                if (!dateMap.has(d)) {
-                    dateMap.set(d, false);
-                }
-                if (!isEmptySlot) {
-                    dateMap.set(d, true);
-                }
-            }
-        });
+        conn.commit()
+        deleted_count = cursor.rowcount
+        return jsonify({"status": "success", "message": f"🗑️ 成功批量刪除 {deleted_count} 個開放時段！"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        const visibleDates = [];
-        dateMap.forEach((hasBooking, d) => {
-            if (!hideEmpty || hasBooking) {
-                visibleDates.push(d);
-            }
-        });
 
-        if (visibleDates.length === 0) {
-            currentSelectedDate = "";
-            rows.forEach(r => r.style.display = "none");
+@app.route("/admin/delete_slot", methods=["POST"])
+def delete_slot():
+    """後台功能：單筆刪除開放時段"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-            const emptyMsg = document.createElement("div");
-            emptyMsg.id = "noBookedDatesMsg";
-            emptyMsg.style.cssText = "color: #94a3b8; font-size: 13px; padding: 14px; text-align: center; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;";
-            emptyMsg.innerText = hideEmpty ? "目前沒有有人預約的日期與時段" : "目前尚無設定時段";
-            scheduleContainer.appendChild(emptyMsg);
-            return;
-        }
+    data = request.get_json() or {}
+    time_str = data.get("time_str", "").strip()
+    current_admin_area = session.get("admin_area")
 
-        if (!visibleDates.includes(currentSelectedDate)) {
-            currentSelectedDate = visibleDates[0];
-        }
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM slots WHERE time_str = %s AND area = %s", (time_str, current_admin_area))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"🗑️ 已成功移除時段：【{time_str}】。"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        visibleDates.forEach((d) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.innerText = d;
-            btn.className = "date-tab-btn";
-            const isSelected = (d === currentSelectedDate);
-            btn.style.cssText = isSelected
-                ? "flex-shrink: 0; padding: 5px 12px; border: 1px solid #2563eb; border-radius: 16px; background: #3b82f6; color: #fff; cursor: pointer; font-weight: bold; font-size: 12.5px; white-space: nowrap;"
-                : "flex-shrink: 0; padding: 5px 12px; border: 1px solid #cbd5e1; border-radius: 16px; background: #fff; color: #000; cursor: pointer; font-weight: bold; font-size: 12.5px; white-space: nowrap;";
 
-            btn.onclick = function() {
-                currentSelectedDate = d;
-                initAdminScheduleTabs();
-            };
+@app.route("/admin/update_slot_limit", methods=["POST"])
+def update_slot_limit():
+    """後台功能：即時修改單一時段的人數上限"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-            tabsContainer.appendChild(btn);
-        });
+    data = request.get_json() or {}
+    time_str = data.get("time_str", "").strip()
+    new_limit = data.get("max_limit")
+    current_admin_area = session.get("admin_area")
 
-        filterScheduleView();
-    }
+    if not time_str or new_limit is None:
+        return jsonify({"status": "error", "message": "參數不完整！"})
 
-    function filterScheduleView() {
-        const toggleEl = document.getElementById("toggleEmptySlots");
-        const hideEmpty = toggleEl ? toggleEl.checked : true;
-        const rows = document.querySelectorAll(".timeline-row");
+    conn = None
+    cursor = None
+    try:
+        new_limit = int(new_limit)
+        if new_limit < 1:
+            return jsonify({"status": "error", "message": "名額上限至少需為 1 人！"})
 
-        if (!currentSelectedDate) {
-            rows.forEach(r => r.style.display = "none");
-            return;
-        }
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE slots 
+            SET max_limit = %s 
+            WHERE area = %s AND time_str = %s
+        """, (new_limit, current_admin_area, time_str))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"✅ 時段【{time_str}】名額已更新為 {new_limit} 人！"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        rows.forEach(r => {
-            const rowDate = r.getAttribute("data-date");
-            const isEmpty = r.classList.contains("is-empty-slot");
 
-            if (rowDate !== currentSelectedDate) {
-                r.style.display = "none";
-            } else if (hideEmpty && isEmpty) {
-                r.style.display = "none";
-            } else {
-                r.style.display = "flex";
-            }
-        });
-    }
+@app.route("/admin/delete_student", methods=["POST"])
+def delete_student():
+    """後台功能：刪除單一學生的預約紀錄"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-    let selectedSlotConfigDate = "";
-    let slotConfigTabsInitialized = false;
+    current_admin_area = session.get("admin_area")
+    data = request.get_json() or {}
+    bed_no = data.get("student_id", "").strip()
 
-    function initSlotConfigTabs() {
-        const tabsBox = document.getElementById("slot_config_date_tabs");
-        const rows = document.querySelectorAll(".slot-config-row");
-        if (!tabsBox || rows.length === 0) return;
+    if not bed_no:
+        return jsonify({"status": "error", "message": "缺少必要的房號床位參數！"})
 
-        const dates = [];
-        rows.forEach(row => {
-            const fullTime = row.getAttribute("data-slot-time") || "";
-            const datePart = fullTime.split(" ")[0];
-            if (datePart) {
-                row.setAttribute("data-slot-date", datePart);
-                if (!dates.includes(datePart)) dates.push(datePart);
-            }
-        });
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM records WHERE area = %s AND student_id = %s", (current_admin_area, bed_no))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"🎉 成功刪除【{bed_no}】的預約紀錄！\n該床位與打掃工作已重新釋放。"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        if (!slotConfigTabsInitialized && dates.length > 0) {
-            selectedSlotConfigDate = dates[0];
-            slotConfigTabsInitialized = true;
-        }
 
-        tabsBox.innerHTML = "";
+@app.route("/admin/clear", methods=["POST"])
+def admin_clear():
+    """後台功能：清空當前樓層所有預約紀錄"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
-        const makeBtn = (label, value) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.innerText = label;
-            const active = (selectedSlotConfigDate === value);
-            btn.style.cssText = active
-                ? "flex-shrink: 0; padding: 5px 12px; border: 1px solid #2563eb; border-radius: 14px; background: #3b82f6; color: #fff; cursor: pointer; font-weight: bold; font-size: 12px; white-space: nowrap;"
-                : "flex-shrink: 0; padding: 5px 12px; border: 1px solid #cbd5e1; border-radius: 14px; background: #fff; color: #334155; cursor: pointer; font-weight: bold; font-size: 12px; white-space: nowrap;";
-            btn.onclick = () => {
-                selectedSlotConfigDate = value;
-                const masterCb = document.getElementById("selectAllCheckbox");
-                if (masterCb) masterCb.checked = false;
-                initSlotConfigTabs();
-            };
-            return btn;
-        };
+    current_admin_area = session.get("admin_area")
 
-        tabsBox.appendChild(makeBtn("全部", "ALL"));
-        dates.forEach(d => tabsBox.appendChild(makeBtn(d, d)));
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM records WHERE area = %s", (current_admin_area,))
+        conn.commit()
+        return jsonify({"status": "success", "message": f"💥 已全數清空【{current_admin_area}】的所有學生登記紀錄！"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-        rows.forEach(row => {
-            const d = row.getAttribute("data-slot-date");
-            row.style.display = (selectedSlotConfigDate === "ALL" || d === selectedSlotConfigDate) ? "" : "none";
-        });
-    }
 
-    window.addEventListener("DOMContentLoaded", function() {
-        initAdminScheduleTabs();
-        initSlotConfigTabs();
-    });
-</script>
-</body>
-</html>
+@app.route("/admin/logout")
+def admin_logout():
+    """後台登出"""
+    session.clear()
+    return redirect(url_for("admin_login"))
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)
