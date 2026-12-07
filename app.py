@@ -509,6 +509,64 @@ def update_status():
             conn.close()
 
 
+@app.route("/admin/add_student_booking", methods=["POST"])
+def admin_add_student_booking():
+    """後台功能：樓長直接從後台幫樓民新增預約紀錄（放寬日期天數差限制）"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    student_id = (data.get("student_id") or "").strip().upper()
+    name = (data.get("name") or "").strip()
+    job = (data.get("job") or "").strip()
+    time1 = (data.get("time1") or "").strip()
+    time2 = (data.get("time2") or "").strip()
+    time3 = (data.get("time3") or "").strip()
+    note = (data.get("note") or "").strip()
+    admin_note = (data.get("admin_note") or "").strip()
+    current_admin_area = session.get("admin_area")
+
+    if not student_id or not name or not job or not time1 or not time2 or not time3:
+        return jsonify({"status": "error", "message": "❌ 房號床位、姓名、負責空間與三個檢查時段皆為必填！"})
+
+    if len({time1, time2, time3}) < 3:
+        return jsonify({"status": "error", "message": "❌ 三個檢查時段不可重複選擇同一個時間！"})
+
+    sorted_times = sorted([time1, time2, time3], key=lambda t: resolve_slot_datetime(t))
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO records (student_id, name, job, time1, time2, time3, note, admin_note, area, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, '未檢查')
+        """, (
+            student_id, name, job,
+            sorted_times[0], sorted_times[1], sorted_times[2],
+            note, admin_note, current_admin_area
+        ))
+        conn.commit()
+        return jsonify({
+            "status": "success",
+            "message": f"🎉 已成功為【{student_id} {name}】新增預約！\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
+        })
+    except psycopg2.errors.UniqueViolation:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": f"❌ 新增失敗！床位【{student_id}】已經有預約紀錄了。"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
 @app.route("/admin/update_student_times", methods=["POST"])
 def update_student_times():
     """後台功能：樓長手動更改學生的三個檢查時段與幹部備註"""
