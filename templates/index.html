@@ -23,11 +23,8 @@
         /* 日期分頁列樣式 */
         .date-tabs-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 14px; -webkit-overflow-scrolling: touch; }
         .date-tab-btn { padding: 8px 14px; background: #e9ecef; border: 2px solid #ced4da; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; color: #495057; white-space: nowrap; transition: all 0.2s; }
-        /* 該日期有勾選時段時的變色狀態 */
         .date-tab-btn.has-selected { background: #dcfce7; border-color: #22c55e; color: #15803d; }
-        /* 目前正在檢視的日期分頁 */
         .date-tab-btn.active { background: #3498db; color: white; border-color: #2980b9; }
-        /* 同時「正在檢視」且「已勾選該日時間」的強調樣式 */
         .date-tab-btn.active.has-selected { background: #16a34a; color: white; border-color: #15803d; box-shadow: 0 2px 8px rgba(22, 163, 74, 0.28); }
         
         .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin-bottom: 18px; }
@@ -135,7 +132,7 @@
         </div>
 
         <div id="slots_section" style="display: none; margin-top: 22px;">
-            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個時段（同一天僅可選 1 個時段，已選日期會變綠色）：</label>
+            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個不同日期的時段（同一天僅可選 1 個時段，已選日期會變綠色）：</label>
             
             <div id="date_tabs_bar" class="date-tabs-bar"></div>
 
@@ -540,7 +537,6 @@ function toggleCard(card) {
     const willSelect = !checkbox.checked;
 
     if (willSelect) {
-        // 1. 同一天內只能選一個時間：若同天已有選其他時段，自動取消原本那個
         document.querySelectorAll(`.area-${areaVal}`).forEach(otherCard => {
             if (otherCard !== card && otherCard.getAttribute("data-date-group") === targetDateGroup) {
                 const otherCb = otherCard.querySelector('.time');
@@ -551,7 +547,6 @@ function toggleCard(card) {
             }
         });
 
-        // 2. 檢查是否已選滿 3 個不同日期
         let currentSelectedCount = 0;
         document.querySelectorAll(`.area-${areaVal} .time:checked`).forEach(() => currentSelectedCount++);
         if (currentSelectedCount >= 3) {
@@ -638,19 +633,14 @@ document.getElementById("form").addEventListener("submit", function(e){
     const dayDates = dateObjects.map(d => new Date(d.getFullYear(), d.getMonth(), d.getDate()));
     const oneDayMs = 24 * 60 * 60 * 1000;
 
-    const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs);
-    const diffDays2 = Math.round((dayDates[2] - dayDates[1]) / oneDayMs);
+    if (dayDates[0] >= dayDates[1] || dayDates[1] >= dayDates[2]) {
+        alert("❌ 3 個檢查時段必須分屬不同日期，且依先後順序安排！");
+        return;
+    }
 
+    const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs);
     if (diffDays1 < 1 || diffDays1 > 7) {
-        alert("❌ 第1次檢查時間必須在離宿檢查的前一週（1～7天）內。");
-        return;
-    }
-    if (diffDays2 < 2 || diffDays2 > 3) {
-        alert("❌ 第2次檢查時間必須在離宿檢查的前 2～3 天內。");
-        return;
-    }
-    if (dayDates[0] >= dayDates[1]) {
-        alert("❌ 第1次檢查日期必須早於第2次檢查日期。");
+        alert("❌ 第 1 次檢查時間必須在離宿檢查的前一週（1～7 天）內。");
         return;
     }
 
