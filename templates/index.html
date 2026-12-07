@@ -20,9 +20,15 @@
         .notice-card h4 { margin: 0 0 8px 0; color: #d35400; font-size: 15px; }
         .notice-content { font-size: 13.5px; color: #6e5200; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
         
+        /* 日期分頁列樣式 */
         .date-tabs-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 14px; -webkit-overflow-scrolling: touch; }
-        .date-tab-btn { padding: 8px 14px; background: #e9ecef; border: 1px solid #ced4da; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; color: #495057; white-space: nowrap; transition: 0.2s; }
+        .date-tab-btn { padding: 8px 14px; background: #e9ecef; border: 2px solid #ced4da; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; color: #495057; white-space: nowrap; transition: all 0.2s; }
+        /* 該日期有勾選時段時的變色狀態 */
+        .date-tab-btn.has-selected { background: #dcfce7; border-color: #22c55e; color: #15803d; }
+        /* 目前正在檢視的日期分頁 */
         .date-tab-btn.active { background: #3498db; color: white; border-color: #2980b9; }
+        /* 同時「正在檢視」且「已勾選該日時間」的強調樣式 */
+        .date-tab-btn.active.has-selected { background: #16a34a; color: white; border-color: #15803d; box-shadow: 0 2px 8px rgba(22, 163, 74, 0.28); }
         
         .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin-bottom: 18px; }
         .slot-card { border: 2px solid #e2e8f0; border-radius: 8px; padding: 12px; cursor: pointer; transition: all 0.2s; position: relative; background: #fff; text-align: center; }
@@ -129,7 +135,7 @@
         </div>
 
         <div id="slots_section" style="display: none; margin-top: 22px;">
-            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個時段（各時段必須分屬不同日期）：</label>
+            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個時段（同一天僅可選 1 個時段，已選日期會變綠色）：</label>
             
             <div id="date_tabs_bar" class="date-tabs-bar"></div>
 
@@ -479,11 +485,16 @@ function generateDateTabs(areaClass) {
 
     activeDates.forEach((dateText, index) => {
         let btn = document.createElement("button");
-        btn.type = "button"; btn.className = "date-tab-btn"; btn.innerText = dateText;
+        btn.type = "button";
+        btn.className = "date-tab-btn";
+        btn.setAttribute("data-date-group", dateText);
+        btn.innerText = dateText;
         btn.onclick = function() { switchDateTab(dateText, btn); };
         tabsBar.appendChild(btn);
         if(index === 0) switchDateTab(dateText, btn);
     });
+
+    updateDateTabHighlights();
 }
 
 function switchDateTab(targetDate, activeBtn) {
@@ -496,12 +507,67 @@ function switchDateTab(targetDate, activeBtn) {
     });
 }
 
+function updateDateTabHighlights() {
+    const areaVal = document.getElementById("area").value;
+    if (!areaVal) return;
+
+    const selectedDateGroups = new Set();
+    document.querySelectorAll(`.area-${areaVal}`).forEach(card => {
+        const cb = card.querySelector('.time');
+        if (cb && cb.checked) {
+            selectedDateGroups.add(card.getAttribute("data-date-group"));
+        }
+    });
+
+    document.querySelectorAll(".date-tab-btn").forEach(btn => {
+        const dGroup = btn.getAttribute("data-date-group");
+        if (selectedDateGroups.has(dGroup)) {
+            btn.classList.add("has-selected");
+            btn.innerText = `✓ ${dGroup}`;
+        } else {
+            btn.classList.remove("has-selected");
+            btn.innerText = dGroup;
+        }
+    });
+}
+
 function toggleCard(card) {
     const checkbox = card.querySelector('.time');
     if (checkbox.disabled) return;
-    checkbox.checked = !checkbox.checked;
-    if (checkbox.checked) card.classList.add('selected'); else card.classList.remove('selected');
+
+    const areaVal = document.getElementById("area").value;
+    const targetDateGroup = card.getAttribute("data-date-group");
+    const willSelect = !checkbox.checked;
+
+    if (willSelect) {
+        // 1. 同一天內只能選一個時間：若同天已有選其他時段，自動取消原本那個
+        document.querySelectorAll(`.area-${areaVal}`).forEach(otherCard => {
+            if (otherCard !== card && otherCard.getAttribute("data-date-group") === targetDateGroup) {
+                const otherCb = otherCard.querySelector('.time');
+                if (otherCb && otherCb.checked) {
+                    otherCb.checked = false;
+                    otherCard.classList.remove('selected');
+                }
+            }
+        });
+
+        // 2. 檢查是否已選滿 3 個不同日期
+        let currentSelectedCount = 0;
+        document.querySelectorAll(`.area-${areaVal} .time:checked`).forEach(() => currentSelectedCount++);
+        if (currentSelectedCount >= 3) {
+            alert("❌ 最多只能選擇 3 個不同日期的檢查時段！請先取消其中一天的時段再改選。");
+            return;
+        }
+
+        checkbox.checked = true;
+        card.classList.add('selected');
+    } else {
+        checkbox.checked = false;
+        card.classList.remove('selected');
+    }
+
     updateCount();
+    updateDateTabHighlights();
 }
 
 function filterSlots() {
@@ -520,8 +586,10 @@ function filterSlots() {
 }
 
 function updateCount() {
+    const areaVal = document.getElementById("area").value;
     let count = 0;
-    document.querySelectorAll(".time").forEach(cb => { if (cb.checked) count++; });
+    const selector = areaVal ? `.area-${areaVal} .time` : ".time";
+    document.querySelectorAll(selector).forEach(cb => { if (cb.checked) count++; });
     document.getElementById("count").innerText = `已選擇：${count} / 3 個檢查時段`;
     document.getElementById("submitBtn").disabled = (count !== 3);
 }
