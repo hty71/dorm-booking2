@@ -307,13 +307,14 @@ def submit():
 
 @app.route("/query_booking", methods=["POST"])
 def query_booking():
-    """前台功能：學生輸入房號床號查詢自己的預約紀錄與檢查狀態"""
+    """前台功能：學生輸入樓層、房號床號與姓名核對查詢自己的預約紀錄"""
     data = request.get_json() or {}
     area = data.get("area", "").strip()
     student_id = data.get("student_id", "").strip()
+    name = data.get("name", "").strip()
 
-    if not area or not student_id:
-        return jsonify({"status": "error", "message": "請選擇樓層並輸入完整的房號床位！"})
+    if not area or not student_id or not name:
+        return jsonify({"status": "error", "message": "請選擇樓層、房號床位並輸入登記時的姓名！"})
 
     conn = None
     cursor = None
@@ -328,7 +329,16 @@ def query_booking():
         record = cursor.fetchone()
 
         if not record:
-            return jsonify({"status": "not_found", "message": f"查無【{area} {student_id}】的預約紀錄，請確認輸入是否正確。"})
+            return jsonify({
+                "status": "not_registered",
+                "message": f"【{area} {student_id}】目前尚未登記預約紀錄。若已完成填寫，請確認樓層與床位是否正確。"
+            })
+
+        if (record["name"] or "").strip() != name:
+            return jsonify({
+                "status": "mismatch",
+                "message": "姓名核對錯誤！請確認輸入的姓名與登記時是否完全一致。"
+            })
 
         return jsonify({
             "status": "success",

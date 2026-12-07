@@ -194,6 +194,10 @@
                     <option value="">-- 請先選擇上方樓層 --</option>
                 </select>
             </div>
+            <div>
+                <label style="font-size: 13px;">學生姓名（核對身分）：</label>
+                <input type="text" id="query_name" placeholder="請輸入登記時的姓名">
+            </div>
             <button type="button" class="btn-query" onclick="doQueryBooking()" style="padding: 10px; width: 100%;">送出查詢</button>
         </div>
 
@@ -236,6 +240,7 @@ function resolveSlotDate(month, day, hour = 0, minute = 0) {
 function openQueryModal() {
     document.getElementById("queryModal").style.display = "flex";
     document.getElementById("queryResultBox").style.display = "none";
+    document.getElementById("query_name").value = "";
     handleQueryAreaChange();
 }
 
@@ -263,10 +268,15 @@ function handleQueryAreaChange() {
 function doQueryBooking() {
     const area = document.getElementById("query_area").value;
     const bed = document.getElementById("query_bed").value.trim();
+    const name = document.getElementById("query_name").value.trim();
     const resultBox = document.getElementById("queryResultBox");
 
     if (!bed) {
         alert("請選擇房號床位！");
+        return;
+    }
+    if (!name) {
+        alert("請輸入登記時的學生姓名！");
         return;
     }
 
@@ -274,7 +284,7 @@ function doQueryBooking() {
     fetch("/query_booking", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ area: area, student_id: bed })
+        body: JSON.stringify({ area: area, student_id: bed, name: name })
     })
     .then(r => {
         if (!r.ok) throw new Error(CRASH_MSG);
@@ -302,6 +312,18 @@ function doQueryBooking() {
                     <b>備註：</b>${d.note}
                 </div>
                 ${adminNoteHtml}
+            `;
+        } else if (res.status === "not_registered") {
+            resultBox.innerHTML = `
+                <div style="color: #92400e; background: #fffbeb; border: 1px solid #fde68a; padding: 10px 12px; border-radius: 6px;">
+                    <b>📭 尚未登記：</b>${res.message}
+                </div>
+            `;
+        } else if (res.status === "mismatch") {
+            resultBox.innerHTML = `
+                <div style="color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; padding: 10px 12px; border-radius: 6px;">
+                    <b>❌ 核對錯誤：</b>${res.message}
+                </div>
             `;
         } else {
             resultBox.innerHTML = `<span style="color: #e53e3e;">❌ ${res.message}</span>`;
