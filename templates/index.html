@@ -132,7 +132,7 @@
         </div>
 
         <div id="slots_section" style="display: none; margin-top: 22px;">
-            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個不同日期的時段（同一天僅可選 1 個時段，已選日期會變綠色）：</label>
+            <label style="font-size: 14.5px; margin-bottom: 10px;">7. 請挑選「第1、2次檢查及離宿檢查」共 3 個不同日期的時段（同一天僅可選 1 個時段；第1次需在離宿前 1～7 天內，第2次不可在離宿前 1 天，已選日期會變綠色）：</label>
             
             <div id="date_tabs_bar" class="date-tabs-bar"></div>
 
@@ -408,7 +408,10 @@ function handleAreaChange() {
             for (let r = 1; r <= 12; r++) {
                 let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
                 ['A', 'B', 'C', 'D'].forEach(letter => {
-                    htmlStr += `<option value="${roomNo}${letter}">${roomNo}${letter} 床位</option>`;
+                    let fullBedCode = `${roomNo}${letter}`;
+                    if (!occupiedBeds.includes(fullBedCode)) {
+                        htmlStr += `<option value="${fullBedCode}">${fullBedCode} 床位</option>`;
+                    }
                 });
             }
             bedSelect.innerHTML = htmlStr;
@@ -662,7 +665,13 @@ document.getElementById("form").addEventListener("submit", function(e){
 
     const diffDays1 = Math.round((dayDates[2] - dayDates[0]) / oneDayMs);
     if (diffDays1 < 1 || diffDays1 > 7) {
-        alert("❌ 第 1 次檢查時間必須在離宿檢查的前一週（1～7 天）內。");
+        alert("❌ 第 1 次檢查時間必須在離宿檢查的前一週內。");
+        return;
+    }
+
+    const diffDays2 = Math.round((dayDates[2] - dayDates[1]) / oneDayMs);
+    if (diffDays2 === 1) {
+        alert("❌ 第 2 次檢查不可安排在離宿檢查的前 1 天！");
         return;
     }
 
