@@ -354,7 +354,7 @@
 
 <!-- ➕ 樓長代為新增預約置中彈窗 -->
 <div id="addBookingModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 14px; overflow-y: auto;">
-    <div style="background: #fff; width: 100%; max-width: 420px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); max-height: 92vh; overflow-y: auto;">
+    <div style="background: #fff; width: 100%; max-width: 430px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); max-height: 92vh; overflow-y: auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;">
             <h3 style="margin: 0; font-size: 16px; color: #1e293b;">➕ 新增預約（{{ session['admin_area'] }}）</h3>
             <button type="button" onclick="closeAddBookingModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
@@ -385,25 +385,25 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">1️⃣ 第1次檢查 *</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="add_d1" onchange="syncAddModalTimeOptions(1)"></select>
-                    <select id="add_t1"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="add_d1" style="width: 100%;">
+                    <input type="time" id="add_t1" step="60" style="width: 100%;">
                 </div>
             </div>
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">2️⃣ 第2次檢查 *</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="add_d2" onchange="syncAddModalTimeOptions(2)"></select>
-                    <select id="add_t2"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="add_d2" style="width: 100%;">
+                    <input type="time" id="add_t2" step="60" style="width: 100%;">
                 </div>
             </div>
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">3️⃣ 離宿檢查 *</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="add_d3" onchange="syncAddModalTimeOptions(3)"></select>
-                    <select id="add_t3"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="add_d3" style="width: 100%;">
+                    <input type="time" id="add_t3" step="60" style="width: 100%;">
                 </div>
             </div>
 
@@ -427,7 +427,7 @@
 
 <!-- ✏️ 更改預約時間與備註置中彈窗 -->
 <div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
-    <div style="background: #fff; width: 100%; max-width: 400px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+    <div style="background: #fff; width: 100%; max-width: 410px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
             <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯時間與備註</h3>
             <button type="button" onclick="closeEditTimeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
@@ -438,25 +438,25 @@
         <div style="display: flex; flex-direction: column; gap: 12px;">
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">1️⃣ 第1次檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d1" onchange="syncModalTimeOptions(1)"></select>
-                    <select id="edit_t1"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="edit_d1" style="width: 100%;">
+                    <input type="time" id="edit_t1" step="60" style="width: 100%;">
                 </div>
             </div>
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">2️⃣ 第2次檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d2" onchange="syncModalTimeOptions(2)"></select>
-                    <select id="edit_t2"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="edit_d2" style="width: 100%;">
+                    <input type="time" id="edit_t2" step="60" style="width: 100%;">
                 </div>
             </div>
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">3️⃣ 離宿檢查</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <select id="edit_d3" onchange="syncModalTimeOptions(3)"></select>
-                    <select id="edit_t3"></select>
+                <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                    <input type="date" id="edit_d3" style="width: 100%;">
+                    <input type="time" id="edit_t3" step="60" style="width: 100%;">
                 </div>
             </div>
 
@@ -504,6 +504,34 @@
         if (overlay) overlay.style.display = "none";
     }
 
+    // 將 'M/D' 轉為 'YYYY-MM-DD' 供 <input type="date"> 使用
+    function mdToIsoDate(mdStr, refDate = new Date()) {
+        if (!mdStr || !mdStr.includes("/")) return "";
+        const [mStr, dStr] = mdStr.trim().split("/");
+        const month = parseInt(mStr, 10);
+        const day = parseInt(dStr, 10);
+        if (!month || !day) return "";
+        let year = refDate.getFullYear();
+        if ((refDate.getMonth() + 1) >= 10 && month <= 6) {
+            year += 1;
+        }
+        return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+
+    // 將 'YYYY-MM-DD' 轉回系統儲存格式的 'M/D'
+    function isoDateToMd(isoStr) {
+        if (!isoStr || !isoStr.includes("-")) return "";
+        const parts = isoStr.trim().split("-");
+        if (parts.length < 3) return "";
+        return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
+    }
+
+    function offsetIsoDate(isoStr, deltaDays) {
+        const [y, m, d] = isoStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, d + deltaDays);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    }
+
     function updateStudentStatus(student_id, new_status, isRetry = false) {
         showLoading("稍等一下，正在更新狀態...");
         fetch("/admin/update_status", {
@@ -544,44 +572,8 @@
         });
     }
 
-    const ALL_AREA_SLOTS = [
-        {% for s in slots_data %}
-            {% set s_time = s[0] if s[0] is string else s[1] %}
-            {% set s_area = s[2] if s[2] is string else s[3] %}
-            {% if s_area == session['admin_area'] %}
-                "{{ s_time }}",
-            {% endif %}
-        {% endfor %}
-    ];
-
-    function getGroupedSlots(extraSlots = []) {
-        const merged = [...ALL_AREA_SLOTS];
-        extraSlots.forEach(s => {
-            if (s && !merged.includes(s)) merged.push(s);
-        });
-        const map = new Map();
-        merged.forEach(full => {
-            const parts = full.trim().split(" ");
-            if (parts.length < 2) return;
-            const d = parts[0];
-            const clock = parts[1];
-            if (!map.has(d)) map.set(d, []);
-            if (!map.get(d).includes(clock)) map.get(d).push(clock);
-        });
-        return map;
-    }
-
-    // ----------------- ➕ 新增預約彈窗邏輯 -----------------
-    let addModalGroupedSlots = new Map();
-
+    // ----------------- ➕ 新增預約彈窗邏輯（完全自由選取日期與時間） -----------------
     function openAddBookingModal() {
-        addModalGroupedSlots = getGroupedSlots();
-        if (addModalGroupedSlots.size === 0) {
-            alert("❌ 目前此樓層尚未上架任何開放時段，請先新增時段再幫樓民登記！");
-            return;
-        }
-
-        // 1. 產生尚未被預約的床位選單
         const bedSelect = document.getElementById("add_bed");
         const floorMatch = CURRENT_ADMIN_AREA.match(/\d+/);
         const floorNum = floorMatch ? floorMatch[0] : "";
@@ -601,27 +593,20 @@
         }
         bedSelect.innerHTML = bedHtml;
 
-        // 2. 清空欄位並初始化打掃空間
         document.getElementById("add_name").value = "";
         document.getElementById("add_note").value = "";
         document.getElementById("add_admin_note").value = "";
         updateAddModalJobs();
 
-        // 3. 初始化三個時段的雙層日期＋時間選單
-        const dateKeys = Array.from(addModalGroupedSlots.keys());
-        [1, 2, 3].forEach((num, idx) => {
-            const dSel = document.getElementById(`add_d${num}`);
-            dSel.innerHTML = "";
-            const defaultDate = dateKeys[Math.min(idx, dateKeys.length - 1)] || "";
-            dateKeys.forEach(d => {
-                const opt = document.createElement("option");
-                opt.value = d;
-                opt.innerText = d;
-                if (d === defaultDate) opt.selected = true;
-                dSel.appendChild(opt);
-            });
-            syncAddModalTimeOptions(num);
-        });
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        document.getElementById("add_d1").value = todayIso;
+        document.getElementById("add_d2").value = offsetIsoDate(todayIso, 2);
+        document.getElementById("add_d3").value = offsetIsoDate(todayIso, 4);
+
+        document.getElementById("add_t1").value = "10:00";
+        document.getElementById("add_t2").value = "14:00";
+        document.getElementById("add_t3").value = "10:00";
 
         document.getElementById("addBookingModal").style.display = "flex";
     }
@@ -653,20 +638,6 @@
         job2Sel.innerHTML = html2;
     }
 
-    function syncAddModalTimeOptions(num) {
-        const selectedDate = document.getElementById(`add_d${num}`).value;
-        const timeSel = document.getElementById(`add_t${num}`);
-        const clocks = addModalGroupedSlots.get(selectedDate) || [];
-
-        timeSel.innerHTML = "";
-        clocks.forEach(c => {
-            const opt = document.createElement("option");
-            opt.value = c;
-            opt.innerText = c;
-            timeSel.appendChild(opt);
-        });
-    }
-
     function closeAddBookingModal() {
         document.getElementById("addBookingModal").style.display = "none";
     }
@@ -676,9 +647,22 @@
         const name = document.getElementById("add_name").value.trim();
         const job1 = document.getElementById("add_job1").value.trim();
         const job2 = document.getElementById("add_job2").value.trim();
-        const time1 = `${document.getElementById("add_d1").value} ${document.getElementById("add_t1").value}`;
-        const time2 = `${document.getElementById("add_d2").value} ${document.getElementById("add_t2").value}`;
-        const time3 = `${document.getElementById("add_d3").value} ${document.getElementById("add_t3").value}`;
+
+        const d1 = isoDateToMd(document.getElementById("add_d1").value);
+        const d2 = isoDateToMd(document.getElementById("add_d2").value);
+        const d3 = isoDateToMd(document.getElementById("add_d3").value);
+        const t1 = document.getElementById("add_t1").value.trim();
+        const t2 = document.getElementById("add_t2").value.trim();
+        const t3 = document.getElementById("add_t3").value.trim();
+
+        if (!d1 || !t1 || !d2 || !t2 || !d3 || !t3) {
+            alert("❌ 請完整選擇三個檢查時段的日期與時間！");
+            return;
+        }
+
+        const time1 = `${d1} ${t1}`;
+        const time2 = `${d2} ${t2}`;
+        const time3 = `${d3} ${t3}`;
         const note = document.getElementById("add_note").value.trim();
         const admin_note = document.getElementById("add_admin_note").value.trim();
 
@@ -726,9 +710,7 @@
         });
     }
 
-    // ----------------- ✏️ 編輯時間與備註彈窗邏輯 -----------------
-    let currentGroupedSlots = new Map();
-
+    // ----------------- ✏️ 編輯時間與備註彈窗邏輯（完全自由選取日期與時間） -----------------
     function openEditTimeModalFromBtn(btn) {
         openEditTimeModal(
             btn.getAttribute("data-student-id"),
@@ -744,43 +726,22 @@
         document.getElementById("editModalStudentId").value = studentId;
         document.getElementById("editModalTitle").innerText = `✏️ 編輯時間與備註 — ${studentId} ${name}`;
         document.getElementById("editAdminNoteInput").value = adminNote;
-        currentGroupedSlots = getGroupedSlots([t1, t2, t3]);
 
-        [t1, t2, t3].forEach((val, idx) => {
-            const num = idx + 1;
-            const dateSel = document.getElementById(`edit_d${num}`);
+        const parsed = [t1, t2, t3].map(val => {
             const parts = (val || "").trim().split(" ");
-            const curDate = parts[0] || "";
-            const curClock = parts[1] || "";
+            return {
+                isoDate: mdToIsoDate(parts[0] || ""),
+                clock: parts[1] || ""
+            };
+        });
 
-            dateSel.innerHTML = "";
-            currentGroupedSlots.forEach((_, d) => {
-                const opt = document.createElement("option");
-                opt.value = d;
-                opt.innerText = d;
-                if (d === curDate) opt.selected = true;
-                dateSel.appendChild(opt);
-            });
-
-            syncModalTimeOptions(num, curClock);
+        parsed.forEach((p, idx) => {
+            const num = idx + 1;
+            document.getElementById(`edit_d${num}`).value = p.isoDate;
+            document.getElementById(`edit_t${num}`).value = p.clock;
         });
 
         document.getElementById("editTimeModal").style.display = "flex";
-    }
-
-    function syncModalTimeOptions(num, preferredClock = "") {
-        const selectedDate = document.getElementById(`edit_d${num}`).value;
-        const timeSel = document.getElementById(`edit_t${num}`);
-        const clocks = currentGroupedSlots.get(selectedDate) || [];
-
-        timeSel.innerHTML = "";
-        clocks.forEach(c => {
-            const opt = document.createElement("option");
-            opt.value = c;
-            opt.innerText = c;
-            if (c === preferredClock) opt.selected = true;
-            timeSel.appendChild(opt);
-        });
     }
 
     function closeEditTimeModal() {
@@ -789,9 +750,21 @@
 
     function submitEditTimeModal() {
         const student_id = document.getElementById("editModalStudentId").value;
-        const time1 = `${document.getElementById("edit_d1").value} ${document.getElementById("edit_t1").value}`;
-        const time2 = `${document.getElementById("edit_d2").value} ${document.getElementById("edit_t2").value}`;
-        const time3 = `${document.getElementById("edit_d3").value} ${document.getElementById("edit_t3").value}`;
+        const d1 = isoDateToMd(document.getElementById("edit_d1").value);
+        const d2 = isoDateToMd(document.getElementById("edit_d2").value);
+        const d3 = isoDateToMd(document.getElementById("edit_d3").value);
+        const t1 = document.getElementById("edit_t1").value.trim();
+        const t2 = document.getElementById("edit_t2").value.trim();
+        const t3 = document.getElementById("edit_t3").value.trim();
+
+        if (!d1 || !t1 || !d2 || !t2 || !d3 || !t3) {
+            alert("❌ 請完整選擇三個檢查時段的日期與時間！");
+            return;
+        }
+
+        const time1 = `${d1} ${t1}`;
+        const time2 = `${d2} ${t2}`;
+        const time3 = `${d3} ${t3}`;
         const admin_note = document.getElementById("editAdminNoteInput").value;
 
         showLoading("稍等一下，正在儲存變更...");
