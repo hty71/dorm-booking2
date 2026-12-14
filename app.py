@@ -367,7 +367,7 @@ def query_booking():
     name = data.get("name", "").strip()
 
     if not area or not student_id or not name:
-        return jsonify({"status": "error", "message": "請選擇樓層、房號床位並輸入登記時的姓名！"})
+        return jsonify({"status": "error", "message": "請選擇樓層、房號床號並輸入登記時的姓名！"})
 
     conn = None
     cursor = None
@@ -504,10 +504,18 @@ def admin_dashboard():
         default_text = "1. 請確實清空個人物品與寢室垃圾。\n2. 離宿前請將個人負責打掃空間清理乾淨。\n3. 請於預約時段準時於寢室等候幹部檢查。"
         announcement_content = ann_row["content"] if ann_row and ann_row["content"] else default_text
 
-        schedule_data = {}
+        candidate_times = set()
         for slot in slots_data:
-            if slot[2] == current_admin_area:
-                schedule_data[slot[0]] = []
+            if slot[2] == current_admin_area and slot[0]:
+                candidate_times.add(slot[0])
+
+        for r in records:
+            for t in [r["time1"], r["time2"], r["time3"]]:
+                if t:
+                    candidate_times.add(t)
+
+        sorted_times = sorted(candidate_times, key=lambda t: resolve_slot_datetime(t))
+        schedule_data = {t: [] for t in sorted_times}
 
         for r in records:
             student_info = {
