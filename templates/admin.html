@@ -35,7 +35,8 @@
         .btn-green { background: #28a745; color: white; }
         .btn-blue { background: #2563eb; color: white; }
         .btn-red { background: #dc3545; color: white; }
-        .btn-sheets { background: #27ae60; color: white; } 
+        .btn-sheets { background: #27ae60; color: white; }
+        .btn-sort { background: #475569; color: white; }
         label { font-weight: bold; font-size: 13.5px; color: #334155; }
         input, select { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; background: #fff; }
         .chk-box { transform: scale(1.15); cursor: pointer; }
@@ -321,6 +322,9 @@
     <h3>📋 學生預約名冊總覽 ({{ session['admin_area'] }})</h3>
     <div class="records-action-bar" style="margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
         <button class="btn btn-blue btn-add-record" onclick="openAddBookingModal()" style="font-size:12.5px;">➕ 新增預約</button>
+        <button type="button" id="sortRecordsBtn" class="btn btn-sort" onclick="toggleRecordsSort()" style="font-size:12.5px;">
+            🔀 切換：照填寫序號排
+        </button>
         <button class="btn btn-red" onclick="clearDatabase()" style="font-size:12.5px;">💥 清空本區預約</button>
         <a href="/admin/export/redirect" target="_blank" class="btn btn-sheets" style="font-size:12.5px;">
             📊 檢視 Google 試算表
@@ -332,7 +336,7 @@
         <table>
             <thead>
                 <tr>
-                    <th style="width: 45px;">ID</th>
+                    <th style="width: 75px;">填寫序號</th>
                     <th style="width: 175px;">操作</th>
                     <th style="width: 85px;">房號床位</th>
                     <th style="width: 80px;">姓名</th>
@@ -344,9 +348,9 @@
                     <th style="width: 140px; color: #1d4ed8;">幹部備註</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="recordsTableBody">
                 {% for row in records %}
-                <tr>
+                <tr class="student-record-row" data-seq="{{ row['id'] }}" data-bed="{{ row['student_id'] }}">
                     <td>{{ row['id'] }}</td>
                     <td>
                         <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
@@ -540,6 +544,46 @@
             { student_id: "{{ row['student_id'] }}", job: "{{ row['job'] }}" },
         {% endfor %}
     ];
+
+    // 名冊排序模式：'bed'（照房號床號排）或 'seq'（照填寫序號排）
+    let currentRecordsSortMode = "bed";
+
+    function applyRecordsSort() {
+        const tbody = document.getElementById("recordsTableBody");
+        const btn = document.getElementById("sortRecordsBtn");
+        if (!tbody) return;
+
+        const rows = Array.from(tbody.querySelectorAll("tr.student-record-row"));
+        if (rows.length <= 1) return;
+
+        rows.sort((a, b) => {
+            if (currentRecordsSortMode === "seq") {
+                const seqA = parseInt(a.getAttribute("data-seq") || "0", 10);
+                const seqB = parseInt(b.getAttribute("data-seq") || "0", 10);
+                return seqA - seqB;
+            }
+            const bedA = (a.getAttribute("data-bed") || "").trim();
+            const bedB = (b.getAttribute("data-bed") || "").trim();
+            return bedA.localeCompare(bedB, undefined, { numeric: true, sensitivity: "base" });
+        });
+
+        rows.forEach(row => tbody.appendChild(row));
+
+        if (btn) {
+            if (currentRecordsSortMode === "bed") {
+                btn.innerText = "🔀 目前：房號床號排（點切填寫序號）";
+                btn.style.background = "#475569";
+            } else {
+                btn.innerText = "🔀 目前：填寫序號排（點切房號床號）";
+                btn.style.background = "#0f766e";
+            }
+        }
+    }
+
+    function toggleRecordsSort() {
+        currentRecordsSortMode = (currentRecordsSortMode === "bed") ? "seq" : "bed";
+        applyRecordsSort();
+    }
 
     function showLoading(msg = "稍等一下，處理中...") {
         const overlay = document.getElementById("loadingOverlay");
@@ -1349,6 +1393,7 @@
     window.addEventListener("DOMContentLoaded", function() {
         initAdminScheduleTabs();
         initSlotConfigTabs();
+        applyRecordsSort();
     });
 </script>
 </body>
