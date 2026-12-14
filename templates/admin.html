@@ -323,7 +323,7 @@
     <div class="records-action-bar" style="margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
         <button class="btn btn-blue btn-add-record" onclick="openAddBookingModal()" style="font-size:12.5px;">➕ 新增預約</button>
         <button type="button" id="sortRecordsBtn" class="btn btn-sort" onclick="toggleRecordsSort()" style="font-size:12.5px;">
-            🔀 切換：照填寫序號排
+            🔀 目前：房號床號排
         </button>
         <button class="btn btn-red" onclick="clearDatabase()" style="font-size:12.5px;">💥 清空本區預約</button>
         <a href="/admin/export/redirect" target="_blank" class="btn btn-sheets" style="font-size:12.5px;">
@@ -571,10 +571,10 @@
 
         if (btn) {
             if (currentRecordsSortMode === "bed") {
-                btn.innerText = "🔀 目前：房號床號排（點切填寫序號）";
+                btn.innerText = "🔀 目前：房號床號排";
                 btn.style.background = "#475569";
             } else {
-                btn.innerText = "🔀 目前：填寫序號排（點切房號床號）";
+                btn.innerText = "🔀 目前：填寫序號排";
                 btn.style.background = "#0f766e";
             }
         }
