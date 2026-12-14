@@ -1034,6 +1034,57 @@ def delete_slot():
             conn.close()
 
 
+@app.route("/admin/batch_update_slot_limits", methods=["POST"])
+def batch_update_slot_limits():
+    """後台功能：一次批量更新多個時段的人數上限"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    data = request.get_json() or {}
+    updates = data.get("updates", [])
+    current_admin_area = session.get("admin_area")
+
+    if not isinstance(updates, list) or len(updates) == 0:
+        return jsonify({"status": "error", "message": "沒有需要儲存的名額變更！"})
+
+    cleaned = []
+    for item in updates:
+        time_str = (item.get("time_str") or "").strip()
+        try:
+            new_limit = int(item.get("max_limit"))
+        except (TypeError, ValueError):
+            return jsonify({"status": "error", "message": f"❌ 時段【{time_str}】的名額上限格式不正確！"})
+        if not time_str or new_limit < 1:
+            return jsonify({"status": "error", "message": f"❌ 時段【{time_str}】名額上限至少需為 1 人！"})
+        cleaned.append((new_limit, current_admin_area, time_str))
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        for new_limit, area_val, time_str in cleaned:
+            cursor.execute("""
+                UPDATE slots
+                SET max_limit = %s
+                WHERE area = %s AND time_str = %s
+            """, (new_limit, area_val, time_str))
+        conn.commit()
+        return jsonify({
+            "status": "success",
+            "message": f"✅ 已一次儲存 {len(cleaned)} 個時段的名額變更！"
+        })
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
 @app.route("/admin/update_slot_limit", methods=["POST"])
 def update_slot_limit():
     """後台功能：即時修改單一時段的人數上限"""
