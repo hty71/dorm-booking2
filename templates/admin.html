@@ -77,6 +77,29 @@
     <a href="/admin/logout">🚪 登出</a>
 </div>
 
+{% if session['admin_area'] == '國際5樓' %}
+<!-- 🛠️ 系統維修模式一鍵開關（僅國際5樓後台顯示） -->
+<div class="card" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-left: 5px solid {% if maintenance_mode %}#f97316{% else %}#22c55e{% endif %}; background: {% if maintenance_mode %}#fff7ed{% else %}#f0fdf4{% endif %};">
+    <div style="font-size: 14px; font-weight: bold; color: {% if maintenance_mode %}#9a3412{% else %}#166534{% endif %};">
+        {% if maintenance_mode %}
+            🛠️ 目前狀態：維修模式中
+        {% else %}
+            ✅ 目前狀態：正常開放中
+        {% endif %}
+    </div>
+    <button type="button"
+            class="btn"
+            onclick="toggleMaintenanceMode({{ 'false' if maintenance_mode else 'true' }})"
+            style="background: {% if maintenance_mode %}#16a34a{% else %}#ea580c{% endif %}; color: white; padding: 7px 14px;">
+        {% if maintenance_mode %}
+            🟢 恢復開放網站
+        {% else %}
+            🔴 進入維修模式
+        {% endif %}
+    </button>
+</div>
+{% endif %}
+
 <!-- 📢 離宿注意事項編輯區 -->
 <div class="card">
     <h3>📢 編輯離宿辦理注意事項 ({{ session['admin_area'] }})</h3>
@@ -528,6 +551,43 @@
     function hideLoading() {
         const overlay = document.getElementById("loadingOverlay");
         if (overlay) overlay.style.display = "none";
+    }
+
+    function toggleMaintenanceMode(enable) {
+        const confirmMsg = enable
+            ? "確定要開啟【維修模式】嗎？\n開啟後學生將無法使用前台預約與查詢，但您仍可操作後台。"
+            : "確定要關閉維修模式，讓網站恢復正常開放嗎？";
+        if (!confirm(confirmMsg)) return;
+
+        showLoading(enable ? "正在開啟維修模式..." : "正在恢復開放網站...");
+        fetch("/admin/toggle_maintenance", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: enable })
+        })
+        .then(async res => {
+            if (res.status === 401) {
+                hideLoading();
+                alert("登入已逾時，請重新登入後台！");
+                window.location.href = "/admin/login";
+                return null;
+            }
+            if (!res.ok) throw new Error(CRASH_MSG);
+            return res.json();
+        })
+        .then(data => {
+            if (!data) return;
+            hideLoading();
+            alert(data.message);
+            if (data.status === "success") {
+                showLoading("正在更新狀態...");
+                window.location.reload();
+            }
+        })
+        .catch(() => {
+            hideLoading();
+            alert(CRASH_MSG);
+        });
     }
 
     // 將 'M/D' 轉為 'YYYY-MM-DD' 供 <input type="date"> 使用

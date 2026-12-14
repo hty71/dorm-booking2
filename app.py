@@ -23,6 +23,51 @@ def get_db_connection():
     return psycopg2.connect(DATABASE_URL, sslmode="require")
 
 
+def is_maintenance_mode():
+    """從資料庫讀取目前是否開啟維修模式（讀取失敗時預設回傳 False 避免鎖死）"""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM settings WHERE key = 'maintenance_mode'")
+        row = cursor.fetchone()
+        return bool(row and row[0] == "1")
+    except Exception:
+        return False
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.before_request
+def check_maintenance_mode():
+    """維修模式開啟時阻擋前台使用，但放行 /admin 後台與 /static"""
+    path = request.path or "/"
+    if path.startswith("/admin") or path.startswith("/static"):
+        return None
+
+    if not is_maintenance_mode():
+        return None
+
+    msg = "系統目前正在進行維護更新，請稍後再試！"
+    if request.method != "GET" or request.is_json or path in ("/submit", "/query_booking"):
+        return jsonify({"status": "maintenance", "message": msg}), 503
+
+    return f"""
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>系統維護中</title>
+        <div style="max-width:440px; margin:80px auto; padding:28px 22px; text-align:center; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; border:1px solid #fed7aa; border-radius:14px; background:#fff7ed; color:#9a3412; box-shadow:0 6px 20px rgba(0,0,0,0.06);">
+            <div style="font-size:40px; margin-bottom:10px;">🛠️</div>
+            <h2 style="margin:0 0 10px 0; font-size:20px;">系統維護中</h2>
+            <p style="margin:0; font-size:14.5px; line-height:1.7; color:#7c2d12;">{msg}<br>完成後將立即恢復預約與查詢服務。</p>
+        </div>
+    """, 503
+
+
 def resolve_slot_datetime(time_str, ref_date=None):
     """
     將 'M/D HH:MM' 轉為帶年份的 datetime，避免跨年時 12 月與 1 月順序錯亂。
@@ -107,6 +152,14 @@ def init_db():
             CREATE TABLE IF NOT EXISTS announcements (
                 area TEXT PRIMARY KEY,
                 content TEXT
+            )
+        """)
+
+        # 4. 建立系統設定資料表
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT
             )
         """)
 
@@ -473,8 +526,47 @@ def admin_dashboard():
             slot_counts=slot_counts,
             records=records,
             announcement_content=announcement_content,
-            schedule_data=schedule_data
+            schedule_data=schedule_data,
+            maintenance_mode=is_maintenance_mode()
         )
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+@app.route("/admin/toggle_maintenance", methods=["POST"])
+def toggle_maintenance():
+    """後台功能：一鍵切換全站維修模式（僅限國際5樓管理員）"""
+    if not session.get("admin_logged_in"):
+        return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
+
+    if session.get("admin_area") != "國際5樓":
+        return jsonify({"status": "error", "message": "只有國際5樓後台可以使用維修模式開關！"}), 403
+
+    data = request.get_json() or {}
+    enabled = bool(data.get("enabled"))
+    val = "1" if enabled else "0"
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO settings (key, value)
+            VALUES ('maintenance_mode', %s)
+            ON CONFLICT (key)
+            DO UPDATE SET value = EXCLUDED.value
+        """, (val,))
+        conn.commit()
+        status_text = "已開啟維修模式" if enabled else "已關閉維修模式"
+        return jsonify({"status": "success", "enabled": enabled, "message": f"🛠️ {status_text}"})
+    except Exception:
+        if conn:
+            conn.rollback()
+        return jsonify({"status": "error", "message": CRASH_MSG})
     finally:
         if cursor:
             cursor.close()

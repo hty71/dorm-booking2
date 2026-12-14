@@ -409,9 +409,7 @@ function handleAreaChange() {
                 let roomNo = `${floorNum}${String(r).padStart(2, '0')}`;
                 ['A', 'B', 'C', 'D'].forEach(letter => {
                     let fullBedCode = `${roomNo}${letter}`;
-                    if (!occupiedBeds.includes(fullBedCode)) {
-                        htmlStr += `<option value="${fullBedCode}">${fullBedCode} 床位</option>`;
-                    }
+                    htmlStr += `<option value="${fullBedCode}">${fullBedCode} 床位</option>`;
                 });
             }
             bedSelect.innerHTML = htmlStr;
