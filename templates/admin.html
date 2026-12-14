@@ -258,12 +258,15 @@
         </div>
     </div>
 
-    <!-- 批量刪除控制列 -->
+    <!-- 批量刪除與儲存名額變更控制列 -->
     <div style="margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <button class="btn btn-red" onclick="deleteSelectedSlots()" style="background: #e74c3c;">
             🗑️ 刪除選取時段
         </button>
-        <span style="color: #64748b; font-size: 12px; line-height: 1.4;">（可勾選批量刪除；切換日期時會保留已勾選項目）</span>
+        <button type="button" class="btn btn-green" onclick="saveAllSlotLimits()">
+            💾 儲存名額變更
+        </button>
+        <span style="color: #64748b; font-size: 12px; line-height: 1.4;">（可先改完多筆名額再一起儲存；切換日期時會保留已勾選項目）</span>
     </div>
 
     <!-- 日期快速篩選標籤列（單排橫向滑動） -->
@@ -299,8 +302,14 @@
                             {% set key = session['admin_area'] ~ '_' ~ row_time %}
                             <div class="slot-edit-box">
                                 <b>{{ slot_counts[key] if key in slot_counts else 0 }}</b> / 
-                                <input type="number" id="limit_{{ loop.index }}" value="{{ row_limit }}" min="1" style="width: 45px; padding: 2px 4px; text-align: center;"> 人
-                                <button class="btn btn-green" onclick="updateSlotLimit('{{ row_time }}', 'limit_{{ loop.index }}')" style="padding: 3px 8px; font-size: 11px;">儲存</button>
+                                <input type="number"
+                                       id="limit_{{ loop.index }}"
+                                       class="slot-limit-input"
+                                       data-slot-time="{{ row_time }}"
+                                       data-original-limit="{{ row_limit }}"
+                                       value="{{ row_limit }}"
+                                       min="1"
+                                       style="width: 45px; padding: 2px 4px; text-align: center;"> 人
                             </div>
                         </td>
                         <td><span style="color: #1890ff; font-weight: bold;">{{ row_area }}</span></td>
@@ -962,18 +971,36 @@
         });
     }
 
-    function updateSlotLimit(time_str, input_id) {
-        const new_limit = document.getElementById(input_id).value;
-        if (!new_limit || parseInt(new_limit, 10) < 1) {
-            alert("❌ 名額上限必須至少為 1 人！");
+    function saveAllSlotLimits() {
+        const inputs = document.querySelectorAll(".slot-limit-input");
+        const updates = [];
+
+        for (const inp of inputs) {
+            const timeStr = (inp.getAttribute("data-slot-time") || "").trim();
+            const origLimit = parseInt(inp.getAttribute("data-original-limit") || "0", 10);
+            const newLimit = parseInt(inp.value, 10);
+
+            if (!newLimit || newLimit < 1) {
+                alert(`❌ 時段【${timeStr}】的名額上限必須至少為 1 人！`);
+                inp.focus();
+                return;
+            }
+
+            if (newLimit !== origLimit) {
+                updates.push({ time_str: timeStr, max_limit: newLimit });
+            }
+        }
+
+        if (updates.length === 0) {
+            alert("ℹ️ 尚未修改任何時段的名額上限。");
             return;
         }
 
-        showLoading("稍等一下，正在更新名額...");
-        fetch("/admin/update_slot_limit", {
+        showLoading(`稍等一下，正在儲存 ${updates.length} 個時段名額...`);
+        fetch("/admin/batch_update_slot_limits", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ time_str: time_str, max_limit: parseInt(new_limit, 10) })
+            body: JSON.stringify({ updates: updates })
         })
         .then(res => {
             if (!res.ok) throw new Error(CRASH_MSG);
