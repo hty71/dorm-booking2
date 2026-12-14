@@ -439,12 +439,21 @@ def admin_login():
         else:
             return "<h3>❌ 密碼錯誤或分區不正確！請按上一頁重新輸入。</h3>"
 
-    return """
+    maintenance_notice_html = ""
+    if is_maintenance_mode():
+        maintenance_notice_html = """
+            <div style="margin-top:16px; padding:12px 14px; border:1px solid #fdba74; border-radius:8px; background:#fff7ed; color:#9a3412; font-size:13.5px; line-height:1.6;">
+                <div style="font-weight:bold; margin-bottom:4px;">🛠️ 系統目前處於維修模式</div>
+                <div>後台仍可正常登入操作，但請各樓長隨時留意並<strong>及時存檔</strong>，避免更新期間資料未儲存。</div>
+            </div>
+        """
+
+    return f"""
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>管理後台登入</title>
-        <div style="max-width:350px; margin:80px auto; padding:25px; border:1px solid #ddd; border-radius:8px; font-family:sans-serif;">
-            <h2 style="text-align:center;">👑 樓長後台登入</h2>
+        <div style="max-width:350px; margin:80px auto; padding:25px; border:1px solid #ddd; border-radius:8px; font-family:sans-serif; background:#fff;">
+            <h2 style="text-align:center; margin-top:0;">👑 樓長後台登入</h2>
             <form method="POST">
                 <p>管理樓層：<br>
                 <select name="area" style="width:100%; padding:8px;">
@@ -456,8 +465,9 @@ def admin_login():
                 </select></p>
                 <p>管理後台密碼：<br>
                 <input type="password" name="password" required style="width:100%; padding:8px; box-sizing:border-box;"></p>
-                <button type="submit" style="width:100%; padding:10px; background:#34495e; color:white; border:none; cursor:pointer; font-weight:bold;">進入後台</button>
+                <button type="submit" style="width:100%; padding:10px; background:#34495e; color:white; border:none; cursor:pointer; font-weight:bold; border-radius:6px;">進入後台</button>
             </form>
+            {maintenance_notice_html}
         </div>
     """
 
