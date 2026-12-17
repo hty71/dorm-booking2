@@ -50,8 +50,72 @@
         .status-recheck { background-color: #f8d7da; color: #721c24; }
         
         .slot-edit-box { display: inline-flex; align-items: center; gap: 4px; }
-        .time-24h-pair { display: inline-flex; align-items: center; gap: 4px; width: 100%; }
-        .time-24h-pair select { flex: 1; padding: 6px 6px; font-size: 13.5px; }
+
+        /* 單一時段表單列 */
+        .single-slot-bar {
+            margin-bottom: 12px;
+            background: #f8fafc;
+            padding: 12px;
+            border-radius: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+        }
+        .single-slot-time-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+        }
+        .single-slot-tail-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+        }
+
+        /* 彈窗內的日期與 24 小時制時分列 */
+        .modal-dt-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .modal-dt-row input[type="date"] {
+            flex: 1 1 145px;
+            min-width: 0;
+        }
+        .time-24h-pair {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex: 0 0 auto;
+        }
+        .time-24h-pair select {
+            padding: 6px 6px;
+            font-size: 13px;
+        }
+
+        /* 行事曆學生膠囊標籤 */
+        .schedule-student-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            padding: 5px 9px;
+            border-radius: 18px;
+            font-size: 12.5px;
+            max-width: 100%;
+            flex-wrap: wrap;
+        }
+        .schedule-student-chip .chip-identity,
+        .schedule-student-chip .chip-stage,
+        .schedule-student-chip .chip-job {
+            white-space: nowrap;
+        }
 
         @keyframes spinLoading {
             to { transform: rotate(360deg); }
@@ -70,6 +134,74 @@
             .records-action-bar { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
             .records-action-bar .btn { width: 100%; text-align: center; }
             .records-action-bar .btn-add-record { grid-column: 1 / -1; }
+
+            /* 單一時段：日期框一列，底下「時、分、上限、新增」同一排 */
+            .single-slot-bar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .single-slot-date-group {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                width: 100%;
+            }
+            .single-slot-date-group input[type="date"] {
+                flex: 1;
+                min-width: 0;
+            }
+            .single-slot-bottom-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                width: 100%;
+            }
+            .single-slot-time-group select {
+                padding: 6px 4px;
+                font-size: 13px;
+            }
+            .single-slot-tail-group input[type="number"] {
+                width: 46px !important;
+                padding: 6px 4px !important;
+                font-size: 13px;
+            }
+            .single-slot-tail-group .btn {
+                padding: 6px 10px;
+                font-size: 12.5px;
+            }
+
+            /* 彈窗日期與時分在窄螢幕排版 */
+            .modal-dt-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 6px;
+            }
+            .modal-dt-row input[type="date"] {
+                width: 100%;
+                flex: none;
+            }
+            .time-24h-pair {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .time-24h-pair select {
+                flex: 1;
+            }
+
+            /* 行事曆膠囊標籤在手機版保持字體不垂直折行 */
+            .schedule-student-chip {
+                font-size: 12px;
+                padding: 5px 8px;
+                gap: 5px;
+            }
+            .schedule-student-chip .chip-stage {
+                font-size: 10.5px !important;
+            }
+            .schedule-student-chip .chip-job {
+                font-size: 11px !important;
+            }
         }
     </style>
 </head>
@@ -144,17 +276,17 @@
                 </div>
 
                 <!-- 學生清單 -->
-                <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0;">
                     {% if has_st %}
                         {% for st in st_list %}
-                        <div style="display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 4px 8px; border-radius: 20px; font-size: 12.5px;">
-                            <span style="font-weight: bold; color: #0f172a;">{{ st.student_id }} {{ st.name }}</span>
-                            <span style="font-size: 10.5px; color: #475569; background: #e2e8f0; padding: 1px 5px; border-radius: 8px;">
+                        <div class="schedule-student-chip">
+                            <span class="chip-identity" style="font-weight: bold; color: #0f172a;">{{ st.student_id }} {{ st.name }}</span>
+                            <span class="chip-stage" style="font-size: 10.5px; color: #475569; background: #e2e8f0; padding: 1px 6px; border-radius: 8px;">
                                 {% if st.priority == 1 %}第1次檢查{% elif st.priority == 2 %}第2次檢查{% else %}離宿檢查{% endif %}
                             </span>
-                            <span style="font-size: 11px; color: #d97706;">{{ st.job }}</span>
+                            <span class="chip-job" style="font-size: 11px; color: #d97706;">{{ st.job }}</span>
                             <select class="status-select {% if st.status == '第1次合格' %}status-pass1{% elif st.status == '第2次合格' %}status-pass2{% elif st.status in ['離宿合格', '合格'] %}status-passed{% elif st.status == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
-                                    style="padding: 1px 4px; font-size: 11px;"
+                                    style="padding: 2px 5px; font-size: 11px;"
                                     onchange="updateStudentStatus('{{ st.student_id }}', this.value)">
                                 <option value="未檢查" {% if st.status == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
                                 <option value="第1次合格" {% if st.status == '第1次合格' %}selected{% endif %}>1️⃣ 第1次合格</option>
@@ -178,26 +310,34 @@
     <h3>⚙️ 時段配置面板 ({{ session['admin_area'] }})</h3>
     
     <!-- 新增單一時段 -->
-    <div style="margin-bottom: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 1px solid #e2e8f0;">
-        <label style="white-space: nowrap;">➕ 單一時段：</label>
-        <input type="date" id="newDateInput" required>
-        
-        <select id="newHourInput">
-            {% for h in range(7, 23) %}
-                {% set h_str = "%02d" | format(h) %}
-                <option value="{{ h_str }}">{{ h_str }} 點</option>
-            {% endfor %}
-        </select>
-        <select id="newMinuteInput">
-            <option value="00">00 分</option>
-            <option value="15">15 分</option>
-            <option value="30">30 分</option>
-            <option value="45">45 分</option>
-        </select>
-        
-        <label style="white-space: nowrap;">上限：</label>
-        <input type="number" id="maxLimit" value="3" style="width: 54px; text-align:center;">
-        <button class="btn btn-green" onclick="addSlot()">新增</button>
+    <div class="single-slot-bar">
+        <div class="single-slot-date-group">
+            <label style="white-space: nowrap;">➕ 單一時段：</label>
+            <input type="date" id="newDateInput" required>
+        </div>
+
+        <div class="single-slot-bottom-row">
+            <div class="single-slot-time-group">
+                <select id="newHourInput" aria-label="單一時段小時">
+                    {% for h in range(7, 23) %}
+                        {% set h_str = "%02d" | format(h) %}
+                        <option value="{{ h_str }}">{{ h_str }} 點</option>
+                    {% endfor %}
+                </select>
+                <select id="newMinuteInput" aria-label="單一時段分鐘">
+                    <option value="00">00 分</option>
+                    <option value="15">15 分</option>
+                    <option value="30">30 分</option>
+                    <option value="45">45 分</option>
+                </select>
+            </div>
+
+            <div class="single-slot-tail-group">
+                <label style="white-space: nowrap;">上限：</label>
+                <input type="number" id="maxLimit" value="3" style="width: 52px; text-align:center;">
+                <button class="btn btn-green" onclick="addSlot()">新增</button>
+            </div>
+        </div>
     </div>
 
     <!-- 批量產生時段 -->
@@ -429,8 +569,8 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">1️⃣ 第1次檢查（24小時制）*</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="add_d1" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="add_d1">
                     <div class="time-24h-pair">
                         <select id="add_h1" aria-label="第1次檢查小時"></select>
                         <span>:</span>
@@ -441,8 +581,8 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">2️⃣ 第2次檢查（24小時制）*</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="add_d2" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="add_d2">
                     <div class="time-24h-pair">
                         <select id="add_h2" aria-label="第2次檢查小時"></select>
                         <span>:</span>
@@ -453,8 +593,8 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">3️⃣ 離宿檢查（24小時制）*</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="add_d3" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="add_d3">
                     <div class="time-24h-pair">
                         <select id="add_h3" aria-label="離宿檢查小時"></select>
                         <span>:</span>
@@ -482,8 +622,8 @@
 </div>
 
 <!-- ✏️ 更改預約時間與備註置中彈窗（24 小時制，每 15 分鐘） -->
-<div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
-    <div style="background: #fff; width: 100%; max-width: 425px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+<div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 14px; overflow-y: auto;">
+    <div style="background: #fff; width: 100%; max-width: 425px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); max-height: 92vh; overflow-y: auto;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
             <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯時間與備註</h3>
             <button type="button" onclick="closeEditTimeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
@@ -494,8 +634,8 @@
         <div style="display: flex; flex-direction: column; gap: 12px;">
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">1️⃣ 第1次檢查（24小時制）</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="edit_d1" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="edit_d1">
                     <div class="time-24h-pair">
                         <select id="edit_h1" aria-label="第1次檢查小時"></select>
                         <span>:</span>
@@ -506,8 +646,8 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">2️⃣ 第2次檢查（24小時制）</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="edit_d2" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="edit_d2">
                     <div class="time-24h-pair">
                         <select id="edit_h2" aria-label="第2次檢查小時"></select>
                         <span>:</span>
@@ -518,8 +658,8 @@
 
             <div style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                 <div style="font-weight: bold; font-size: 13px; color: #334155; margin-bottom: 6px;">3️⃣ 離宿檢查（24小時制）</div>
-                <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px;">
-                    <input type="date" id="edit_d3" style="width: 100%;">
+                <div class="modal-dt-row">
+                    <input type="date" id="edit_d3">
                     <div class="time-24h-pair">
                         <select id="edit_h3" aria-label="離宿檢查小時"></select>
                         <span>:</span>
