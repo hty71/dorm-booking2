@@ -44,6 +44,8 @@
         /* 狀態標籤樣式 */
         .status-select { font-weight: bold; padding: 4px 8px; border-radius: 4px; border: 1px solid #ccc; font-size: 12.5px; }
         .status-pending { background-color: #fff3cd; color: #856404; }
+        .status-pass1 { background-color: #dbeafe; color: #1e40af; }
+        .status-pass2 { background-color: #e0e7ff; color: #3730a3; }
         .status-passed { background-color: #d4edda; color: #155724; }
         .status-recheck { background-color: #f8d7da; color: #721c24; }
         
@@ -151,11 +153,13 @@
                                 {% if st.priority == 1 %}第1次檢查{% elif st.priority == 2 %}第2次檢查{% else %}離宿檢查{% endif %}
                             </span>
                             <span style="font-size: 11px; color: #d97706;">{{ st.job }}</span>
-                            <select class="status-select {% if st.status == '合格' %}status-passed{% elif st.status == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
+                            <select class="status-select {% if st.status == '第1次合格' %}status-pass1{% elif st.status == '第2次合格' %}status-pass2{% elif st.status in ['離宿合格', '合格'] %}status-passed{% elif st.status == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
                                     style="padding: 1px 4px; font-size: 11px;"
                                     onchange="updateStudentStatus('{{ st.student_id }}', this.value)">
                                 <option value="未檢查" {% if st.status == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
-                                <option value="合格" {% if st.status == '合格' %}selected{% endif %}>✅ 合格</option>
+                                <option value="第1次合格" {% if st.status == '第1次合格' %}selected{% endif %}>1️⃣ 第1次合格</option>
+                                <option value="第2次合格" {% if st.status == '第2次合格' %}selected{% endif %}>2️⃣ 第2次合格</option>
+                                <option value="離宿合格" {% if st.status in ['離宿合格', '合格'] %}selected{% endif %}>✅ 離宿合格</option>
                                 <option value="待複檢" {% if st.status == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
                             </select>
                         </div>
@@ -363,10 +367,12 @@
                     <td>{{ row['id'] }}</td>
                     <td>
                         <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
-                            <select class="status-select {% if row['status'] == '合格' %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
+                            <select class="status-select {% if row['status'] == '第1次合格' %}status-pass1{% elif row['status'] == '第2次合格' %}status-pass2{% elif row['status'] in ['離宿合格', '合格'] %}status-passed{% elif row['status'] == '待複檢' %}status-recheck{% else %}status-pending{% endif %}" 
                                     onchange="updateStudentStatus('{{ row['student_id'] }}', this.value)">
                                 <option value="未檢查" {% if row['status'] == '未檢查' %}selected{% endif %}>⏳ 未檢查</option>
-                                <option value="合格" {% if row['status'] == '合格' %}selected{% endif %}>✅ 合格</option>
+                                <option value="第1次合格" {% if row['status'] == '第1次合格' %}selected{% endif %}>1️⃣ 第1次合格</option>
+                                <option value="第2次合格" {% if row['status'] == '第2次合格' %}selected{% endif %}>2️⃣ 第2次合格</option>
+                                <option value="離宿合格" {% if row['status'] in ['離宿合格', '合格'] %}selected{% endif %}>✅ 離宿合格</option>
                                 <option value="待複檢" {% if row['status'] == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
                             </select>
                             <button class="btn" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" data-t1="{{ row['time1'] }}" data-t2="{{ row['time2'] }}" data-t3="{{ row['time3'] }}" data-admin-note="{{ row['admin_note'] }}" onclick="openEditTimeModalFromBtn(this)" style="background: #3b82f6; color: white; padding: 4px 7px; font-size: 11.5px;">✏️ 編輯</button>
