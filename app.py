@@ -46,7 +46,7 @@ def is_maintenance_mode():
 def check_maintenance_mode():
     """維修模式開啟時阻擋前台使用，但放行 /admin 後台與 /static"""
     path = request.path or "/"
-    if path.startswith("/admin") or path.startswith("/static"):
+    if path.startswith("/admin") or path.startswith("/static") or path == "/favicon.ico":
         return None
 
     if not is_maintenance_mode():
@@ -66,6 +66,12 @@ def check_maintenance_mode():
             <p style="margin:0; font-size:14.5px; line-height:1.7; color:#7c2d12;">{msg}<br>完成後將立即恢復預約與查詢服務。</p>
         </div>
     """, 503
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """避免瀏覽器請求圖示時觸發 404/503"""
+    return "", 204
 
 
 def resolve_slot_datetime(time_str, ref_date=None):
@@ -193,6 +199,7 @@ def handle_404(e):
 
 @app.errorhandler(Exception)
 def handle_any_exception(e):
+    app.logger.exception("Unhandled exception on %s: %s", request.path, e)
     if request.path.startswith("/admin/") or request.is_json:
         return jsonify({"status": "error", "message": CRASH_MSG}), 500
     return f"""
@@ -689,12 +696,13 @@ def admin_add_student_booking():
 
 @app.route("/admin/update_student_times", methods=["POST"])
 def update_student_times():
-    """後台功能：樓長手動更改學生的三個檢查時段與幹部備註"""
+    """後台功能：樓長手動更改學生的負責空間、三個檢查時段與幹部備註"""
     if not session.get("admin_logged_in"):
         return jsonify({"status": "error", "message": "登入已逾時，請重新登入後台！"}), 401
 
     data = request.get_json() or {}
     student_id = (data.get("student_id") or "").strip()
+    job = (data.get("job") or "").strip()
     time1 = (data.get("time1") or "").strip()
     time2 = (data.get("time2") or "").strip()
     time3 = (data.get("time3") or "").strip()
@@ -714,15 +722,22 @@ def update_student_times():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE records
-            SET time1 = %s, time2 = %s, time3 = %s, admin_note = %s
-            WHERE area = %s AND student_id = %s
-        """, (sorted_times[0], sorted_times[1], sorted_times[2], admin_note, current_admin_area, student_id))
+        if job:
+            cursor.execute("""
+                UPDATE records
+                SET job = %s, time1 = %s, time2 = %s, time3 = %s, admin_note = %s
+                WHERE area = %s AND student_id = %s
+            """, (job, sorted_times[0], sorted_times[1], sorted_times[2], admin_note, current_admin_area, student_id))
+        else:
+            cursor.execute("""
+                UPDATE records
+                SET time1 = %s, time2 = %s, time3 = %s, admin_note = %s
+                WHERE area = %s AND student_id = %s
+            """, (sorted_times[0], sorted_times[1], sorted_times[2], admin_note, current_admin_area, student_id))
         conn.commit()
         return jsonify({
             "status": "success",
-            "message": f"✅ 已更新【{student_id}】的預約時段與備註：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
+            "message": f"✅ 已更新【{student_id}】的預約資料與備註：\n第1次：{sorted_times[0]}\n第2次：{sorted_times[1]}\n離宿：{sorted_times[2]}"
         })
     except Exception:
         if conn:

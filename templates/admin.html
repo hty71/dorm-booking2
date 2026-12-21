@@ -538,7 +538,7 @@
                                 <option value="離宿合格" {% if row['status'] in ['離宿合格', '合格'] %}selected{% endif %}>✅ 離宿合格</option>
                                 <option value="待複檢" {% if row['status'] == '待複檢' %}selected{% endif %}>⚠️ 待複檢</option>
                             </select>
-                            <button class="btn" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" data-t1="{{ row['time1'] }}" data-t2="{{ row['time2'] }}" data-t3="{{ row['time3'] }}" data-admin-note="{{ row['admin_note'] }}" onclick="openEditTimeModalFromBtn(this)" style="background: #3b82f6; color: white; padding: 4px 7px; font-size: 11.5px;">✏️ 編輯</button>
+                            <button class="btn" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" data-job="{{ row['job'] }}" data-t1="{{ row['time1'] }}" data-t2="{{ row['time2'] }}" data-t3="{{ row['time3'] }}" data-admin-note="{{ row['admin_note'] }}" onclick="openEditTimeModalFromBtn(this)" style="background: #3b82f6; color: white; padding: 4px 7px; font-size: 11.5px;">✏️ 編輯</button>
                             <button class="btn btn-red" data-student-id="{{ row['student_id'] }}" data-name="{{ row['name'] }}" onclick="deleteStudentFromBtn(this)" style="padding: 4px 7px; font-size: 11.5px;">刪除</button>
                         </div>
                     </td>
@@ -644,11 +644,11 @@
     </div>
 </div>
 
-<!-- ✏️ 更改預約時間與備註置中彈窗（24 小時制，每 15 分鐘） -->
+<!-- ✏️ 更改預約時間、負責空間與備註置中彈窗（24 小時制，每 15 分鐘） -->
 <div id="editTimeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 14px; overflow-y: auto;">
     <div style="background: #fff; width: 100%; max-width: 425px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); max-height: 92vh; overflow-y: auto; overflow-x: hidden;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
-            <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯時間與備註</h3>
+            <h3 id="editModalTitle" style="margin: 0; font-size: 16px; color: #1e293b;">✏️ 編輯資料</h3>
             <button type="button" onclick="closeEditTimeModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✕</button>
         </div>
 
@@ -687,6 +687,20 @@
                         <select id="edit_h3" aria-label="離宿檢查小時"></select>
                         <span>:</span>
                         <select id="edit_m3" aria-label="離宿檢查分鐘"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div style="background: #fff7ed; padding: 10px; border-radius: 8px; border: 1px solid #fed7aa;">
+                <div style="font-weight: bold; font-size: 13px; color: #9a3412; margin-bottom: 6px;">🧹 負責空間</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div>
+                        <label style="display: block; font-size: 11.5px; color: #7c2d12; margin-bottom: 3px;">主要空間</label>
+                        <select id="edit_job1" style="width: 100%;"></select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 11.5px; color: #7c2d12; margin-bottom: 3px;">兼任空間（選填）</label>
+                        <select id="edit_job2" style="width: 100%;"></select>
                     </div>
                 </div>
             </div>
@@ -1048,11 +1062,12 @@
         });
     }
 
-    // ----------------- ✏️ 編輯時間與備註彈窗邏輯（24 小時制，每 15 分鐘） -----------------
+    // ----------------- ✏️ 編輯時間、負責空間與備註彈窗邏輯（24 小時制，每 15 分鐘） -----------------
     function openEditTimeModalFromBtn(btn) {
         openEditTimeModal(
             btn.getAttribute("data-student-id"),
             btn.getAttribute("data-name"),
+            btn.getAttribute("data-job") || "",
             btn.getAttribute("data-t1"),
             btn.getAttribute("data-t2"),
             btn.getAttribute("data-t3"),
@@ -1060,10 +1075,34 @@
         );
     }
 
-    function openEditTimeModal(studentId, name, t1, t2, t3, adminNote = "") {
+    function openEditTimeModal(studentId, name, currentJob, t1, t2, t3, adminNote = "") {
         document.getElementById("editModalStudentId").value = studentId;
-        document.getElementById("editModalTitle").innerText = `✏️ 編輯時間與備註 — ${studentId} ${name}`;
+        document.getElementById("editModalTitle").innerText = `✏️ 編輯資料 — ${studentId} ${name}`;
         document.getElementById("editAdminNoteInput").value = adminNote;
+
+        // 填入負責空間選單，並提示同房室友已選區域
+        const allJobs = ['房間內外', '洗手台', '廁所', '淋浴間'];
+        const roomPrefix = (studentId || "").substring(0, 3);
+        const occupiedJobs = [];
+        EXISTING_RECORDS.forEach(r => {
+            if (r.student_id !== studentId && r.student_id.startsWith(roomPrefix) && r.job) {
+                r.job.split("+").forEach(p => occupiedJobs.push(p.trim()));
+            }
+        });
+
+        const jobParts = (currentJob || "").split("+").map(s => s.trim()).filter(Boolean);
+        const curJob1 = jobParts[0] || "";
+        const curJob2 = jobParts[1] || "";
+
+        let html1 = "";
+        let html2 = '<option value="">-- 無 --</option>';
+        allJobs.forEach(job => {
+            const takenTag = occupiedJobs.includes(job) ? " (室友已選)" : "";
+            html1 += `<option value="${job}" ${job === curJob1 ? "selected" : ""}>${job}${takenTag}</option>`;
+            html2 += `<option value="${job}" ${job === curJob2 ? "selected" : ""}>${job}${takenTag}</option>`;
+        });
+        document.getElementById("edit_job1").innerHTML = html1;
+        document.getElementById("edit_job2").innerHTML = html2;
 
         const parsed = [t1, t2, t3].map(val => {
             const parts = (val || "").trim().split(" ");
@@ -1092,6 +1131,19 @@
 
     function submitEditTimeModal() {
         const student_id = document.getElementById("editModalStudentId").value;
+        const job1 = document.getElementById("edit_job1").value.trim();
+        const job2 = document.getElementById("edit_job2").value.trim();
+
+        if (!job1) {
+            alert("❌ 請選擇主要負責空間！");
+            return;
+        }
+        if (job2 && job2 === job1) {
+            alert("❌ 主要空間與兼任空間不能選同一個！");
+            return;
+        }
+        const job = job2 ? `${job1} + ${job2}` : job1;
+
         const d1 = isoDateToMd(document.getElementById("edit_d1").value);
         const d2 = isoDateToMd(document.getElementById("edit_d2").value);
         const d3 = isoDateToMd(document.getElementById("edit_d3").value);
@@ -1113,7 +1165,7 @@
         fetch("/admin/update_student_times", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ student_id, time1, time2, time3, admin_note })
+            body: JSON.stringify({ student_id, job, time1, time2, time3, admin_note })
         })
         .then(res => {
             if (res.status === 401) {
