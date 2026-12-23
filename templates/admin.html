@@ -730,6 +730,23 @@
     const CRASH_MSG = "網站爆啦！趕快找你們樓長";
     const CURRENT_ADMIN_AREA = "{{ session['admin_area'] }}";
 
+    // 用 sessionStorage 保留目前選中的行事曆與時段配置日期分頁
+    const ADMIN_SCHEDULE_DATE_KEY = `admin_schedule_date_${CURRENT_ADMIN_AREA}`;
+    const ADMIN_SLOT_DATE_KEY = `admin_slot_date_${CURRENT_ADMIN_AREA}`;
+
+    let currentSelectedDate = sessionStorage.getItem(ADMIN_SCHEDULE_DATE_KEY) || "";
+    let selectedSlotConfigDate = sessionStorage.getItem(ADMIN_SLOT_DATE_KEY) || "";
+    let slotConfigTabsInitialized = Boolean(selectedSlotConfigDate);
+
+    function persistAdminViewState() {
+        if (currentSelectedDate) {
+            sessionStorage.setItem(ADMIN_SCHEDULE_DATE_KEY, currentSelectedDate);
+        }
+        if (selectedSlotConfigDate) {
+            sessionStorage.setItem(ADMIN_SLOT_DATE_KEY, selectedSlotConfigDate);
+        }
+    }
+
     // 目前分區已登記的學生床位與負責空間清單
     const EXISTING_RECORDS = [
         {% for row in records %}
@@ -816,6 +833,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === "success") {
+                persistAdminViewState();
                 showLoading("正在更新狀態...");
                 window.location.reload();
             }
@@ -908,6 +926,7 @@
         .then(data => {
             if (!data) return;
             if (data.status === "success") {
+                persistAdminViewState();
                 window.location.reload();
             } else {
                 hideLoading();
@@ -1052,6 +1071,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === "success") {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload();
             }
@@ -1182,6 +1202,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === "success") {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload();
             }
@@ -1231,6 +1252,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === "success") {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload();
             }
@@ -1286,6 +1308,7 @@
         .then(data => {
             hideLoading();
             alert(data.message);
+            persistAdminViewState();
             showLoading("稍等一下，正在重新整理...");
             window.location.reload();
         })
@@ -1344,6 +1367,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === 'success') {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload(); 
             }
@@ -1392,6 +1416,7 @@
             hideLoading();
             alert(data.message);
             if (data.status === 'success') {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload();
             }
@@ -1417,6 +1442,7 @@
         .then(data => {
             hideLoading();
             alert(data.message);
+            persistAdminViewState();
             showLoading("稍等一下，正在重新整理...");
             window.location.reload();
         })
@@ -1455,6 +1481,7 @@
             hideLoading();
             alert(data.message);
             if(data.status === "success") {
+                persistAdminViewState();
                 showLoading("稍等一下，正在重新整理...");
                 window.location.reload();
             }
@@ -1476,6 +1503,7 @@
         .then(data => {
             hideLoading();
             alert(data.message);
+            persistAdminViewState();
             showLoading("稍等一下，正在重新整理...");
             window.location.reload();
         })
@@ -1484,8 +1512,6 @@
             alert(CRASH_MSG);
         });
     }
-
-    let currentSelectedDate = "";
 
     function initAdminScheduleTabs() {
         const tabsContainer = document.getElementById("admin_date_tabs");
@@ -1528,6 +1554,7 @@
 
         if (visibleDates.length === 0) {
             currentSelectedDate = "";
+            sessionStorage.removeItem(ADMIN_SCHEDULE_DATE_KEY);
             rows.forEach(r => r.style.display = "none");
 
             const emptyMsg = document.createElement("div");
@@ -1540,6 +1567,7 @@
 
         if (!visibleDates.includes(currentSelectedDate)) {
             currentSelectedDate = visibleDates[0];
+            sessionStorage.setItem(ADMIN_SCHEDULE_DATE_KEY, currentSelectedDate);
         }
 
         visibleDates.forEach((d) => {
@@ -1554,6 +1582,7 @@
 
             btn.onclick = function() {
                 currentSelectedDate = d;
+                sessionStorage.setItem(ADMIN_SCHEDULE_DATE_KEY, d);
                 initAdminScheduleTabs();
             };
 
@@ -1587,9 +1616,6 @@
         });
     }
 
-    let selectedSlotConfigDate = "";
-    let slotConfigTabsInitialized = false;
-
     function initSlotConfigTabs() {
         const tabsBox = document.getElementById("slot_config_date_tabs");
         const rows = document.querySelectorAll(".slot-config-row");
@@ -1605,9 +1631,10 @@
             }
         });
 
-        if (!slotConfigTabsInitialized && dates.length > 0) {
+        if ((!slotConfigTabsInitialized || (selectedSlotConfigDate !== "ALL" && !dates.includes(selectedSlotConfigDate))) && dates.length > 0) {
             selectedSlotConfigDate = dates[0];
             slotConfigTabsInitialized = true;
+            sessionStorage.setItem(ADMIN_SLOT_DATE_KEY, selectedSlotConfigDate);
         }
 
         tabsBox.innerHTML = "";
@@ -1622,6 +1649,7 @@
                 : "flex-shrink: 0; padding: 5px 12px; border: 1px solid #cbd5e1; border-radius: 14px; background: #fff; color: #334155; cursor: pointer; font-weight: bold; font-size: 12px; white-space: nowrap;";
             btn.onclick = () => {
                 selectedSlotConfigDate = value;
+                sessionStorage.setItem(ADMIN_SLOT_DATE_KEY, value);
                 const masterCb = document.getElementById("selectAllCheckbox");
                 if (masterCb) masterCb.checked = false;
                 initSlotConfigTabs();
